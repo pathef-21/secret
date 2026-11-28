@@ -57,9 +57,14 @@ export default function HomeScreen() {
   const [galleryItems, setGalleryItems] = useState([]);
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [galleryMsg, setGalleryMsg] = useState('');
-  const [viewingGalleryItem, setViewingGalleryItem] = useState(null);
+  const [viewingGalleryIndex, setViewingGalleryIndex] = useState(null);
   const [downloadingGallery, setDownloadingGallery] = useState(false);
   const [deletingGallery, setDeletingGallery] = useState(false);
+  const galleryTouchStartXRef = useRef(null);
+  const viewingGalleryItem =
+    viewingGalleryIndex !== null && galleryItems[viewingGalleryIndex]
+      ? galleryItems[viewingGalleryIndex]
+      : null;
 
   const router = useRouter();
 
@@ -109,31 +114,38 @@ export default function HomeScreen() {
         }
       }
       const res = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
+        mediaTypes: ['images', 'videos'],
         allowsEditing: false,
         quality: 0.85,
       });
       if (res.canceled || !res.assets?.[0]) return;
 
       const asset = res.assets[0];
+      const isVideo =
+        asset.type === 'video' || (asset.mimeType || '').startsWith('video/');
       setUploadingGallery(true);
       const albumId = await ensurePersonalGalleryAlbum();
       const today = new Date().toISOString().split('T')[0];
       const formData = new FormData();
       formData.append('album', String(albumId));
-      formData.append('title', `Photo personnelle`);
+      formData.append('title', isVideo ? 'Vidéo' : 'Photo');
       formData.append('description', '');
       formData.append('location', PERSONAL_GALLERY_ALBUM_TITLE);
       formData.append('memory_date', today);
-      formData.append('media_type', 'image');
-      await appendImageToFormData(formData, 'media_file', asset, 'galerie.jpg');
+      formData.append('media_type', isVideo ? 'video' : 'image');
+      await appendImageToFormData(
+        formData,
+        'media_file',
+        asset,
+        isVideo ? 'galerie.mp4' : 'galerie.jpg'
+      );
       await api.post('/memories/items/', formData);
       await fetchGallery();
       setBurstKey((k) => k + 1);
-      setGalleryMsg('Photo personnelle ajoutée ❤️');
+      setGalleryMsg(isVideo ? 'Vidéo ajoutée ❤️' : 'Photo ajoutée ❤️');
       setTimeout(() => setGalleryMsg(''), 3000);
     } catch {
-      setGalleryMsg('Impossible d’ajouter la photo.');
+      setGalleryMsg('Impossible d’ajouter ce média.');
     } finally {
       setUploadingGallery(false);
     }
@@ -144,10 +156,10 @@ export default function HomeScreen() {
     setDeletingGallery(true);
     try {
       await api.delete(`/memories/items/${item.id}/`);
-      setViewingGalleryItem(null);
+      setViewingGalleryIndex(null);
       await fetchGallery();
     } catch {
-      setGalleryMsg('Impossible de supprimer la photo.');
+      setGalleryMsg('Impossible de supprimer.');
     } finally {
       setDeletingGallery(false);
     }
@@ -792,16 +804,11 @@ export default function HomeScreen() {
         }}
       >
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <View>
-            <Text style={{ color: COLORS.primaryRose, fontSize: 16, fontWeight: '800' }}>
-              📸 Notre Galerie Photos
-            </Text>
-            <Text style={{ color: COLORS.textSecondary, fontSize: 12, marginTop: 2 }}>
-              Vos photos personnelles (séparées des Souvenirs)
-            </Text>
-          </View>
+          <Text style={{ color: COLORS.primaryRose, fontSize: 16, fontWeight: '800' }}>
+            📸 Notre Galerie
+          </Text>
           <Text style={{ color: COLORS.textMuted, fontSize: 12, fontWeight: '700' }}>
-            {galleryItems.length} photo{galleryItems.length > 1 ? 's' : ''}
+            {galleryItems.length} média{galleryItems.length > 1 ? 's' : ''}
           </Text>
         </View>
 
@@ -812,7 +819,7 @@ export default function HomeScreen() {
         )}
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-          {/* Quick add photo tile */}
+          {/* Quick add photo/video tile */}
           <TouchableOpacity
             style={{
               width: 96,
@@ -836,13 +843,13 @@ export default function HomeScreen() {
               <>
                 <Ionicons name="add-circle" size={28} color={COLORS.primaryRose} />
                 <Text style={{ color: COLORS.primaryRose, fontSize: 11, fontWeight: '700', textAlign: 'center', marginTop: 6 }}>
-                  Ajouter une photo
+                  Photo / Vidéo
                 </Text>
               </>
             )}
           </TouchableOpacity>
 
-          {galleryItems.map((item) => (
+          {galleryItems.map((item, idx) => (
             <TouchableOpacity
               key={String(item.id)}
               style={{
@@ -854,7 +861,7 @@ export default function HomeScreen() {
                 borderWidth: 1,
                 borderColor: COLORS.surfaceBorder,
               }}
-              onPress={() => setViewingGalleryItem(item)}
+              onPress={() => setViewingGalleryIndex(idx)}
               activeOpacity={0.88}
             >
               {item.media_type === 'video' ? (
@@ -965,9 +972,28 @@ export default function HomeScreen() {
         <Text style={styles.openChatButtonText}>Parler à mon Bae ❤️</Text>
       </TouchableOpacity>
       {/* Modal 1: Send Daily Instant (Photo or Video) */}
-      {/* Modal 0: Fullscreen Home Gallery Photo Viewer + Download */}
+      {/* Modal 0: Fullscreen Home Gallery Photo & Video Carousel Viewer + Download */}
       <Modal visible={!!viewingGalleryItem} animationType="fade" transparent>
-        <View style={{ flex: 1, backgroundColor: '#000000' }}>
+        <View
+          style={{ flex: 1, backgroundColor: '#000000' }}
+          onTouchStart={(e) => {
+            galleryTouchStartXRef.current = e.nativeEvent?.pageX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const startX = galleryTouchStartXRef.current;
+            const endX = e.nativeEvent?.pageX ?? null;
+            galleryTouchStartXRef.current = null;
+            if (startX === null || endX === null || galleryItems.length <= 1) return;
+            const delta = endX - startX;
+            if (delta < -45) {
+              setViewingGalleryIndex((i) => (i !== null ? (i + 1) % galleryItems.length : 0));
+            } else if (delta > 45) {
+              setViewingGalleryIndex((i) =>
+                i !== null ? (i - 1 + galleryItems.length) % galleryItems.length : 0
+              );
+            }
+          }}
+        >
           <View
             style={{
               flexDirection: 'row',
@@ -981,7 +1007,7 @@ export default function HomeScreen() {
           >
             <View style={{ flex: 1, marginRight: 10 }}>
               <Text style={{ color: '#fff', fontSize: 15, fontWeight: '800' }} numberOfLines={1}>
-                {viewingGalleryItem?.title || 'Notre Galerie'}
+                {viewingGalleryIndex !== null ? `${viewingGalleryIndex + 1} / ${galleryItems.length}` : 'Notre Galerie'}
               </Text>
               {!!viewingGalleryItem?.memory_date && (
                 <Text style={{ color: COLORS.primaryRose, fontSize: 11, marginTop: 2 }}>
@@ -1040,27 +1066,89 @@ export default function HomeScreen() {
                 justifyContent: 'center',
                 alignItems: 'center',
               }}
-              onPress={() => setViewingGalleryItem(null)}
+              onPress={() => setViewingGalleryIndex(null)}
             >
               <Ionicons name="close" size={22} color="#fff" />
             </TouchableOpacity>
           </View>
 
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 8 }}>
-            {viewingGalleryItem?.media_type === 'video' && Platform.OS === 'web' ? (
-              <video
-                src={resolveMediaUrl(viewingGalleryItem.media_file)}
-                controls
-                playsInline
-                style={{ width: '100%', maxHeight: '85%', backgroundColor: '#000' }}
-              />
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 8, position: 'relative' }}>
+            {viewingGalleryItem?.media_type === 'video' ? (
+              Platform.OS === 'web' ? (
+                <video
+                  key={String(viewingGalleryItem.id)}
+                  src={resolveMediaUrl(viewingGalleryItem.media_file)}
+                  controls
+                  playsInline
+                  autoPlay
+                  style={{ width: '100%', maxHeight: '85%', backgroundColor: '#000' }}
+                />
+              ) : (
+                <Video
+                  key={String(viewingGalleryItem.id)}
+                  source={{ uri: resolveMediaUrl(viewingGalleryItem.media_file) }}
+                  style={{ width: '100%', height: '85%' }}
+                  useNativeControls
+                  resizeMode={ResizeMode.CONTAIN}
+                  shouldPlay
+                />
+              )
             ) : viewingGalleryItem ? (
               <Image
+                key={String(viewingGalleryItem.id)}
                 source={{ uri: resolveMediaUrl(viewingGalleryItem.media_file) }}
                 style={{ width: '100%', height: '100%' }}
                 resizeMode="contain"
               />
             ) : null}
+
+            {/* Previous / Next slide arrows */}
+            {galleryItems.length > 1 && (
+              <>
+                <TouchableOpacity
+                  style={{
+                    position: 'absolute',
+                    left: 12,
+                    top: '46%',
+                    width: 42,
+                    height: 42,
+                    borderRadius: 21,
+                    backgroundColor: 'rgba(0,0,0,0.62)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.22)',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                  }}
+                  onPress={() =>
+                    setViewingGalleryIndex((i) =>
+                      i !== null ? (i - 1 + galleryItems.length) % galleryItems.length : 0
+                    )
+                  }
+                >
+                  <Ionicons name="chevron-back" size={24} color="#fff" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={{
+                    position: 'absolute',
+                    right: 12,
+                    top: '46%',
+                    width: 42,
+                    height: 42,
+                    borderRadius: 21,
+                    backgroundColor: 'rgba(0,0,0,0.62)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.22)',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                  }}
+                  onPress={() =>
+                    setViewingGalleryIndex((i) => (i !== null ? (i + 1) % galleryItems.length : 0))
+                  }
+                >
+                  <Ionicons name="chevron-forward" size={24} color="#fff" />
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         </View>
       </Modal>
