@@ -1,3 +1,5 @@
+from datetime import timedelta
+from django.utils import timezone
 from rest_framework import serializers
 from .models import GameQuestion, GameSession, GameAnswer, GameType
 from apps.accounts.serializers import UserSerializer
@@ -16,7 +18,7 @@ class GameAnswerSerializer(serializers.ModelSerializer):
         fields = ('id', 'user', 'question', 'answer_text', 'partner_guess', 'is_matched', 'created_at')
 
 class GameSessionSerializer(serializers.ModelSerializer):
-    answers = GameAnswerSerializer(many=True, read_only=True)
+    answers = serializers.SerializerMethodField()
     game_type_display = serializers.CharField(source='get_game_type_display', read_only=True)
 
     class Meta:
@@ -26,4 +28,9 @@ class GameSessionSerializer(serializers.ModelSerializer):
             'score_initiator', 'score_partner', 'current_turn',
             'answers', 'created_at', 'updated_at'
         )
+
+    def get_answers(self, obj):
+        cutoff = timezone.now() - timedelta(hours=24)
+        recent = obj.answers.filter(created_at__gte=cutoff).select_related('user', 'user__profile', 'question')
+        return GameAnswerSerializer(recent, many=True).data
 

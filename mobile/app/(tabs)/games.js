@@ -71,9 +71,14 @@ export default function GamesScreen() {
   }, [fetchGames, fetchSessions]);
 
   const groupedAnswers = useMemo(() => {
+    const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
     const map = new Map();
     for (const sess of sessions) {
       for (const ans of sess.answers || []) {
+        const createdMs = ans.created_at ? new Date(ans.created_at).getTime() : Date.now();
+        if (!Number.isNaN(createdMs) && createdMs < cutoffMs) {
+          continue;
+        }
         const qId = ans.question?.id || ans.id;
         const key = `${sess.id}_${qId}`;
         if (!map.has(key)) {
@@ -206,7 +211,7 @@ export default function GamesScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Simple Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Jeux à Deux 🇸🇳❤️</Text>
+          <Text style={styles.title}>Jeux à Deux ❤️</Text>
           <Text style={styles.subtitle}>Choisis un jeu ou lance une question rapide</Text>
         </View>
 
@@ -273,8 +278,11 @@ export default function GamesScreen() {
             </View>
           </>
         ) : (
-          /* Clean Shared Answers List */
+          /* Clean Shared Answers List (auto-expires after 24h) */
           <View style={{ gap: 12 }}>
+            <Text style={{ color: COLORS.textMuted, fontSize: 12, textAlign: 'center', marginBottom: 2 }}>
+              ⏳ Les réponses disparaissent automatiquement après 24h
+            </Text>
             {groupedAnswers.length === 0 ? (
               <View style={styles.emptyBox}>
                 <Text style={{ fontSize: 34, marginBottom: 8 }}>🎲</Text>
