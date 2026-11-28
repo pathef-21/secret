@@ -865,9 +865,44 @@ export default function HomeScreen() {
               activeOpacity={0.88}
             >
               {item.media_type === 'video' ? (
-                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1E1420' }}>
-                  <Ionicons name="play-circle" size={32} color={COLORS.primaryRose} />
-                  <Text style={{ color: COLORS.textSecondary, fontSize: 10, marginTop: 4 }}>Vidéo</Text>
+                <View style={{ flex: 1, position: 'relative', backgroundColor: '#1E1420' }}>
+                  {Platform.OS === 'web' ? (
+                    <video
+                      src={`${resolveMediaUrl(item.media_file)}#t=0.1`}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        pointerEvents: 'none',
+                        display: 'block',
+                      }}
+                    />
+                  ) : (
+                    <Video
+                      source={{ uri: resolveMediaUrl(item.media_file) }}
+                      style={{ width: '100%', height: '100%' }}
+                      resizeMode={ResizeMode.COVER}
+                      shouldPlay={false}
+                      isMuted
+                    />
+                  )}
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      backgroundColor: 'rgba(0,0,0,0.22)',
+                    }}
+                  >
+                    <Ionicons name="play-circle" size={32} color="rgba(255,255,255,0.92)" />
+                  </View>
                 </View>
               ) : (
                 <Image
