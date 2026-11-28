@@ -51,20 +51,48 @@ export default function HomeScreen() {
   const [openingInstant, setOpeningInstant] = useState(false);
   const [burstKey, setBurstKey] = useState(0);
 
-  // Live Home Gallery (Notre Galerie)
+  // Live Home Personal Gallery (100% separated from Souvenirs)
+  const PERSONAL_GALLERY_ALBUM_TITLE = '__GALERIE_PERSONNELLE__';
+  const [galleryAlbumId, setGalleryAlbumId] = useState(null);
   const [galleryItems, setGalleryItems] = useState([]);
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [galleryMsg, setGalleryMsg] = useState('');
   const [viewingGalleryItem, setViewingGalleryItem] = useState(null);
   const [downloadingGallery, setDownloadingGallery] = useState(false);
+  const [deletingGallery, setDeletingGallery] = useState(false);
 
   const router = useRouter();
 
+  const ensurePersonalGalleryAlbum = useCallback(async () => {
+    if (galleryAlbumId) return galleryAlbumId;
+    const albRes = await api.get('/memories/albums/');
+    const albums = Array.isArray(albRes.data) ? albRes.data : (albRes.data?.results || []);
+    const existing = albums.find((a) => a.title === PERSONAL_GALLERY_ALBUM_TITLE);
+    if (existing) {
+      setGalleryAlbumId(existing.id);
+      return existing.id;
+    }
+    const created = await api.post('/memories/albums/', {
+      title: PERSONAL_GALLERY_ALBUM_TITLE,
+      description: 'Photos personnelles affichées sur l’accueil',
+    });
+    setGalleryAlbumId(created.data.id);
+    return created.data.id;
+  }, [galleryAlbumId]);
+
   const fetchGallery = useCallback(async () => {
     try {
-      const res = await api.get('/memories/items/');
+      const albRes = await api.get('/memories/albums/');
+      const albums = Array.isArray(albRes.data) ? albRes.data : (albRes.data?.results || []);
+      const existing = albums.find((a) => a.title === PERSONAL_GALLERY_ALBUM_TITLE);
+      if (!existing) {
+        setGalleryItems([]);
+        return;
+      }
+      setGalleryAlbumId(existing.id);
+      const res = await api.get(`/memories/items/?album=${existing.id}`);
       const list = Array.isArray(res.data) ? res.data : (res.data?.results || []);
-      setGalleryItems(list.slice(0, 12));
+      setGalleryItems(list);
     } catch {
       // Ignore silent errors
     }
@@ -89,23 +117,39 @@ export default function HomeScreen() {
 
       const asset = res.assets[0];
       setUploadingGallery(true);
+      const albumId = await ensurePersonalGalleryAlbum();
       const today = new Date().toISOString().split('T')[0];
       const formData = new FormData();
-      formData.append('title', `Photo du ${new Date().toLocaleDateString('fr-FR')}`);
+      formData.append('album', String(albumId));
+      formData.append('title', `Photo personnelle`);
       formData.append('description', '');
-      formData.append('location', '');
+      formData.append('location', PERSONAL_GALLERY_ALBUM_TITLE);
       formData.append('memory_date', today);
       formData.append('media_type', 'image');
       await appendImageToFormData(formData, 'media_file', asset, 'galerie.jpg');
       await api.post('/memories/items/', formData);
       await fetchGallery();
       setBurstKey((k) => k + 1);
-      setGalleryMsg('Photo ajoutée à la galerie ❤️');
+      setGalleryMsg('Photo personnelle ajoutée ❤️');
       setTimeout(() => setGalleryMsg(''), 3000);
     } catch {
       setGalleryMsg('Impossible d’ajouter la photo.');
     } finally {
       setUploadingGallery(false);
+    }
+  };
+
+  const handleDeleteGalleryItem = async (item) => {
+    if (!item?.id) return;
+    setDeletingGallery(true);
+    try {
+      await api.delete(`/memories/items/${item.id}/`);
+      setViewingGalleryItem(null);
+      await fetchGallery();
+    } catch {
+      setGalleryMsg('Impossible de supprimer la photo.');
+    } finally {
+      setDeletingGallery(false);
     }
   };
 
@@ -750,15 +794,15 @@ export default function HomeScreen() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <View>
             <Text style={{ color: COLORS.primaryRose, fontSize: 16, fontWeight: '800' }}>
-              📸 Notre Galerie
+              📸 Notre Galerie Photos
             </Text>
             <Text style={{ color: COLORS.textSecondary, fontSize: 12, marginTop: 2 }}>
-              Vos photos récentes toujours à jour
+              Vos photos personnelles (séparées des Souvenirs)
             </Text>
           </View>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/memories')}>
-            <Text style={{ color: COLORS.primaryRose, fontSize: 12, fontWeight: '700' }}>Voir tout →</Text>
-          </TouchableOpacity>
+          <Text style={{ color: COLORS.textMuted, fontSize: 12, fontWeight: '700' }}>
+            {galleryItems.length} photo{galleryItems.length > 1 ? 's' : ''}
+          </Text>
         </View>
 
         {!!galleryMsg && (
@@ -966,6 +1010,25 @@ export default function HomeScreen() {
                   <Ionicons name="download-outline" size={16} color={COLORS.deepBlack} />
                   <Text style={{ color: COLORS.deepBlack, fontSize: 12, fontWeight: '800' }}>Télécharger</Text>
                 </>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: 'rgba(239,68,68,0.22)',
+                justifyContent: 'center',
+                alignItems: 'center',
+                marginRight: 8,
+              }}
+              onPress={() => handleDeleteGalleryItem(viewingGalleryItem)}
+              disabled={deletingGallery}
+            >
+              {deletingGallery ? (
+                <ActivityIndicator size="small" color="#fca5a5" />
+              ) : (
+                <Ionicons name="trash-outline" size={18} color="#fca5a5" />
               )}
             </TouchableOpacity>
             <TouchableOpacity

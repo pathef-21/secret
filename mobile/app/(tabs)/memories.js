@@ -68,14 +68,25 @@ export default function MemoriesScreen() {
     }
   };
 
+  const PERSONAL_GALLERY_TAG = '__GALERIE_PERSONNELLE__';
+
   const fetchMemories = useCallback(async () => {
     try {
       const [memRes, albRes] = await Promise.all([
         api.get('/memories/items/'),
         api.get('/memories/albums/'),
       ]);
-      setMemories(memRes.data.results || memRes.data);
-      setAlbums(albRes.data.results || albRes.data);
+      const allAlbums = albRes.data.results || albRes.data || [];
+      const personalAlbum = allAlbums.find((a) => a.title === PERSONAL_GALLERY_TAG);
+      const personalAlbumId = personalAlbum ? String(personalAlbum.id) : null;
+      const allItems = memRes.data.results || memRes.data || [];
+      const onlyMemories = allItems.filter(
+        (m) =>
+          m.location !== PERSONAL_GALLERY_TAG &&
+          (!personalAlbumId || String(m.album) !== personalAlbumId)
+      );
+      setMemories(onlyMemories);
+      setAlbums(allAlbums.filter((a) => a.title !== PERSONAL_GALLERY_TAG));
     } catch (e) {
       console.warn('Failed to load memories:', e);
     } finally {
