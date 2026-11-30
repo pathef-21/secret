@@ -214,8 +214,9 @@ export default function HomeScreen() {
             canvas.toBlob(
               (blob) => {
                 URL.revokeObjectURL(objUrl);
+                const uniqueName = `instant_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
                 if (blob) {
-                  const compressedFile = new File([blob], 'instant.jpg', { type: 'image/jpeg' });
+                  const compressedFile = new File([blob], uniqueName, { type: 'image/jpeg' });
                   resolve({ file: compressedFile, previewUri: URL.createObjectURL(compressedFile) });
                 } else {
                   resolve({ file, previewUri: URL.createObjectURL(file) });
@@ -245,12 +246,13 @@ export default function HomeScreen() {
     if (e?.target) e.target.value = '';
     if (!file) return;
     const isVideo = mode === 'video' || (file.type || '').startsWith('video/');
+    const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     if (isVideo) {
       const previewUri = URL.createObjectURL(file);
       setInstantAsset({
         uri: previewUri,
         file,
-        fileName: file.name || 'instant.mp4',
+        fileName: `instant_${uniqueSuffix}.mp4`,
         mimeType: file.type || 'video/mp4',
         type: 'video',
       });
@@ -259,7 +261,7 @@ export default function HomeScreen() {
       setInstantAsset({
         uri: previewUri,
         file: readyFile,
-        fileName: readyFile.name || 'instant.jpg',
+        fileName: `instant_${uniqueSuffix}.jpg`,
         mimeType: readyFile.type || 'image/jpeg',
         type: 'image',
       });
@@ -330,11 +332,13 @@ export default function HomeScreen() {
         instantAsset.type === 'video' || (instantAsset.mimeType || '').startsWith('video/');
       formData.append('media_type', isVideo ? 'video' : 'image');
       formData.append('caption', instantCaption.trim());
+      const uniqueTag = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const uniqueFilename = isVideo ? `instant_${uniqueTag}.mp4` : `instant_${uniqueTag}.jpg`;
       await appendImageToFormData(
         formData,
         'media_file',
-        instantAsset,
-        isVideo ? 'instant.mp4' : 'instant.jpg'
+        { ...instantAsset, fileName: uniqueFilename },
+        uniqueFilename
       );
 
       await api.post('/flames/instants/', formData);
@@ -363,9 +367,14 @@ export default function HomeScreen() {
     setOpeningInstant(true);
     try {
       const res = await api.post(`/flames/instants/${pInst.id}/view/`);
+      const resolvedUrl = resolveMediaUrl(res.data.media_url);
+      const sep = resolvedUrl && resolvedUrl.includes('?') ? '&' : '?';
+      const freshUrl = resolvedUrl
+        ? `${resolvedUrl}${sep}v=${encodeURIComponent(String(res.data.id || Date.now()))}&t=${Date.now()}`
+        : '';
       setViewingInstant({
         ...res.data,
-        media_url: resolveMediaUrl(res.data.media_url),
+        media_url: freshUrl,
       });
       fetchInstants();
     } catch {

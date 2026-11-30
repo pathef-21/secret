@@ -1,3 +1,5 @@
+import os
+import uuid
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import views, status, permissions
@@ -95,6 +97,12 @@ class DailyInstantsView(views.APIView):
         caption = (request.data.get('caption') or '').strip()[:160]
         today = get_current_dakar_date()
 
+        # Guarantee a 100% unique filename per Instant so Render restarts or browser cache NEVER serve an old Instant
+        orig_ext = os.path.splitext(getattr(media_file, 'name', '') or '')[1].lower()
+        if not orig_ext or len(orig_ext) > 6:
+            orig_ext = '.mp4' if media_type == 'video' else '.jpg'
+        media_file.name = f"instant_{today.strftime('%Y%m%d')}_{uuid.uuid4().hex}{orig_ext}"
+
         raw_bytes = None
         mime_type = (getattr(media_file, 'content_type', '') or '')[:80]
         if (media_file.size or 0) <= 12 * 1024 * 1024:
@@ -177,6 +185,9 @@ class ViewDailyInstantView(views.APIView):
         media_url = instant.media_file.url if instant.media_file else ''
         if media_url and not media_url.startswith('http'):
             media_url = request.build_absolute_uri(media_url)
+        if media_url:
+            sep = '&' if '?' in media_url else '?'
+            media_url = f"{media_url}{sep}v={instant.id}"
 
         sender = instant.sender
         sender_name = (

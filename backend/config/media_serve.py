@@ -31,7 +31,7 @@ def _guess_mime(path, fallback='application/octet-stream'):
     return guessed or fallback
 
 
-def _build_range_response(request, data_bytes, content_type):
+def _build_range_response(request, data_bytes, content_type, no_cache=False):
     total_len = len(data_bytes)
     range_header = request.META.get('HTTP_RANGE', '').strip()
     match = RANGE_RE.match(range_header) if range_header else None
@@ -53,7 +53,7 @@ def _build_range_response(request, data_bytes, content_type):
         resp['Content-Length'] = str(total_len)
 
     resp['Accept-Ranges'] = 'bytes'
-    resp['Cache-Control'] = 'public, max-age=86400'
+    resp['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0' if no_cache else 'public, max-age=86400'
     resp['Access-Control-Allow-Origin'] = '*'
     return resp
 
@@ -108,7 +108,11 @@ def serve_media_with_range(request, path):
             resp['Content-Length'] = str(file_size)
 
         resp['Accept-Ranges'] = 'bytes'
-        resp['Cache-Control'] = 'public, max-age=86400'
+        resp['Cache-Control'] = (
+            'no-store, no-cache, must-revalidate, max-age=0'
+            if normalized.startswith('instants/')
+            else 'public, max-age=86400'
+        )
         resp['Access-Control-Allow-Origin'] = '*'
         return resp
 
@@ -133,9 +137,14 @@ def serve_media_with_range(request, path):
         content_type = mem.mime_type or _guess_mime(normalized, 'image/jpeg')
         return _build_range_response(request, bytes(mem.file_data), content_type)
 
-    inst = DailyInstant.objects.filter(media_file=normalized).exclude(file_data__isnull=True).first()
+    inst = (
+        DailyInstant.objects.filter(media_file=normalized)
+        .exclude(file_data__isnull=True)
+        .order_by('-created_at')
+        .first()
+    )
     if inst and inst.file_data:
         content_type = inst.mime_type or _guess_mime(normalized, 'image/jpeg')
-        return _build_range_response(request, bytes(inst.file_data), content_type)
+        return _build_range_response(request, bytes(inst.file_data), content_type, no_cache=True)
 
     raise Http404('Media file not found')
