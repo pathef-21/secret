@@ -39,6 +39,7 @@ export default function ChatScreen() {
   const { user, couple, refreshCouple } = useAuth();
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
+  const [replyingTo, setReplyingTo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -164,10 +165,17 @@ export default function ChatScreen() {
       const res = await api.get('/chat/messages/');
       const list = Array.isArray(res.data) ? res.data : (res.data?.results || []);
       setMessages((prev) => {
-        // Avoid resetting <audio> elements every 3s when nothing changed (important for R2 presigned URLs)
+        // Avoid resetting <audio> elements every 3s when nothing changed,
+        // BUT always update immediately when a message's read status ("Vu") changes!
+        const readSig = (arr) =>
+          arr
+            .slice(0, 30)
+            .map((m) => `${m.id}:${(m.statuses || []).some((s) => s.status === 'read') ? 1 : 0}`)
+            .join(',');
         if (
           prev.length === list.length &&
-          (list.length === 0 || String(prev[0]?.id) === String(list[0]?.id))
+          (list.length === 0 || String(prev[0]?.id) === String(list[0]?.id)) &&
+          readSig(prev) === readSig(list)
         ) {
           return prev;
         }
@@ -485,16 +493,22 @@ export default function ChatScreen() {
     if (!textToSend && type === 'text') return;
     if (sending) return;
 
+    const replyTarget = replyingTo;
     setChatError('');
     setInputText('');
+    setReplyingTo(null);
     setSending(true);
     chatWS.sendTyping(false);
 
     try {
-      const res = await api.post('/chat/send/', {
+      const payload = {
         message_type: type,
         content: textToSend,
-      });
+      };
+      if (replyTarget?.id) {
+        payload.reply_to = replyTarget.id;
+      }
+      const res = await api.post('/chat/send/', payload);
       setMessages((prev) => {
         if (prev.some((m) => String(m.id) === String(res.data.id))) return prev;
         return [res.data, ...prev];
@@ -599,12 +613,17 @@ export default function ChatScreen() {
     setSending(true);
     setChatError('');
 
+    const replyTarget = replyingTo;
+    setReplyingTo(null);
     try {
       const formData = new FormData();
       formData.append('message_type', 'audio');
       formData.append('attachment_type', 'audio');
       formData.append('content', `🎙️ Message vocal (${formatDuration(duration)})`);
       formData.append('duration_seconds', String(duration));
+      if (replyTarget?.id) {
+        formData.append('reply_to', String(replyTarget.id));
+      }
 
       if (Platform.OS === 'web' && mediaRecorderRef.current) {
         const { recorder, stream, mimeType } = mediaRecorderRef.current;
@@ -680,9 +699,14 @@ export default function ChatScreen() {
 
     if (!result.canceled && result.assets && result.assets[0]) {
       const asset = result.assets[0];
+      const replyTarget = replyingTo;
+      setReplyingTo(null);
       const formData = new FormData();
       formData.append('message_type', 'image');
       formData.append('content', '📷 Photo partagée');
+      if (replyTarget?.id) {
+        formData.append('reply_to', String(replyTarget.id));
+      }
       await appendImageToFormData(formData, 'file', asset, 'photo.jpg');
 
       try {
@@ -761,15 +785,90 @@ export default function ChatScreen() {
       );
     }
 
+    const isReadByPartner =
+      isMe && (item.statuses || []).some((s) => s.status === 'read');
+    const senderLabel = isMe
+      ? 'Toi'
+      : item.sender?.profile?.nickname || item.sender?.first_name || item.sender?.username || 'Mon Bae';
+    const selectForReply = () => {
+      setReplyingTo({
+        id: item.id,
+        sender_name: senderLabel,
+        content: isAudio
+          ? item.content || '🎙️ Message vocal'
+          : firstAtt && !isAudio
+          ? '📷 Photo'
+          : (item.content || '').slice(0, 80),
+        message_type: item.message_type,
+      });
+    };
+
     return (
-      <View style={[styles.messageRow, isMe ? styles.myMessageRow : styles.partnerMessageRow]}>
-        <View
+      <View
+        style={[
+          styles.messageRow,
+          isMe ? styles.myMessageRow : styles.partnerMessageRow,
+          { flexDirection: 'row', alignItems: 'center', gap: 6 },
+        ]}
+      >
+        {isMe && (
+          <TouchableOpacity
+            onPress={selectForReply}
+            style={{
+              padding: 6,
+              opacity: 0.65,
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="arrow-undo-outline" size={16} color={COLORS.textSecondary} />
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity
+          activeOpacity={0.92}
+          onLongPress={selectForReply}
           style={[
             styles.messageBubble,
             isMe ? styles.myBubble : styles.partnerBubble,
             isHeart && styles.heartBubble,
           ]}
         >
+          {/* WhatsApp-style Quoted Reply Preview inside bubble */}
+          {item.reply_to_details && (
+            <View
+              style={{
+                backgroundColor: isMe ? 'rgba(23, 21, 28, 0.14)' : 'rgba(242, 167, 198, 0.12)',
+                borderLeftWidth: 3,
+                borderLeftColor: isMe ? '#17151C' : COLORS.primaryRose,
+                borderRadius: 8,
+                paddingHorizontal: 9,
+                paddingVertical: 6,
+                marginBottom: 7,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: '800',
+                  color: isMe ? '#17151C' : COLORS.primaryRose,
+                  marginBottom: 2,
+                }}
+                numberOfLines={1}
+              >
+                {item.reply_to_details.sender_name}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: isMe ? 'rgba(23, 21, 28, 0.78)' : COLORS.textSecondary,
+                }}
+                numberOfLines={2}
+              >
+                {item.reply_to_details.content}
+              </Text>
+            </View>
+          )}
+
           {firstAtt && !isAudio && mediaUrl && (
             <Image source={{ uri: mediaUrl }} style={styles.attachedImage} />
           )}
@@ -810,15 +909,34 @@ export default function ChatScreen() {
               {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </Text>
             {isMe && (
-              <Ionicons
-                name="checkmark-done"
-                size={14}
-                color={COLORS.deepBlack}
-                style={{ marginLeft: 4 }}
-              />
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 5, gap: 2 }}>
+                <Ionicons
+                  name={isReadByPartner ? 'checkmark-done' : 'checkmark'}
+                  size={15}
+                  color={isReadByPartner ? '#0369A1' : 'rgba(23, 21, 28, 0.52)'}
+                />
+                {isReadByPartner && (
+                  <Text style={{ fontSize: 10, fontWeight: '800', color: '#0369A1' }}>
+                    Vu
+                  </Text>
+                )}
+              </View>
             )}
           </View>
-        </View>
+        </TouchableOpacity>
+
+        {!isMe && (
+          <TouchableOpacity
+            onPress={selectForReply}
+            style={{
+              padding: 6,
+              opacity: 0.65,
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="arrow-undo-outline" size={16} color={COLORS.textSecondary} />
+          </TouchableOpacity>
+        )}
       </View>
     );
   };
@@ -966,6 +1084,41 @@ export default function ChatScreen() {
       {!!chatError && (
         <View style={{ backgroundColor: 'rgba(239,68,68,0.16)', paddingHorizontal: 14, paddingVertical: 8 }}>
           <Text style={{ color: '#fca5a5', fontSize: 12.5, textAlign: 'center' }}>{chatError}</Text>
+        </View>
+      )}
+
+      {/* WhatsApp-style Reply Preview Bar */}
+      {replyingTo && (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: COLORS.surface,
+            borderTopWidth: 1,
+            borderTopColor: COLORS.surfaceBorder,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            gap: 10,
+          }}
+        >
+          <View
+            style={{
+              flex: 1,
+              borderLeftWidth: 3,
+              borderLeftColor: COLORS.primaryRose,
+              paddingLeft: 10,
+            }}
+          >
+            <Text style={{ color: COLORS.primaryRose, fontSize: 12, fontWeight: '800' }} numberOfLines={1}>
+              ↩️ Réponse à {replyingTo.sender_name}
+            </Text>
+            <Text style={{ color: COLORS.textSecondary, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>
+              {replyingTo.content}
+            </Text>
+          </View>
+          <TouchableOpacity onPress={() => setReplyingTo(null)} style={{ padding: 4 }}>
+            <Ionicons name="close-circle" size={22} color={COLORS.textMuted} />
+          </TouchableOpacity>
         </View>
       )}
 
