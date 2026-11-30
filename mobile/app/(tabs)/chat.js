@@ -11,6 +11,7 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -40,6 +41,8 @@ export default function ChatScreen() {
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [replyingTo, setReplyingTo] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingMsg, setDeletingMsg] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -527,6 +530,26 @@ export default function ChatScreen() {
     handleSendMessage('heart', '❤️ Un gros câlin et coup de cœur pour toi !');
   };
 
+  const confirmDeleteMessage = async () => {
+    if (!deleteTarget?.id || deletingMsg) return;
+    setDeletingMsg(true);
+    setChatError('');
+    try {
+      await api.delete(`/chat/messages/${deleteTarget.id}/`);
+      setMessages((prev) => prev.filter((m) => String(m.id) !== String(deleteTarget.id)));
+      if (replyingTo && String(replyingTo.id) === String(deleteTarget.id)) {
+        setReplyingTo(null);
+      }
+      setDeleteTarget(null);
+    } catch (err) {
+      const msg = err.response?.data?.detail || 'Impossible de retirer ce message.';
+      setChatError(msg);
+      setDeleteTarget(null);
+    } finally {
+      setDeletingMsg(false);
+    }
+  };
+
   // Voice message recording (Web MediaRecorder + Native expo-av)
   const startRecording = async () => {
     setChatError('');
@@ -812,16 +835,34 @@ export default function ChatScreen() {
         ]}
       >
         {isMe && (
-          <TouchableOpacity
-            onPress={selectForReply}
-            style={{
-              padding: 6,
-              opacity: 0.65,
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="arrow-undo-outline" size={16} color={COLORS.textSecondary} />
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            <TouchableOpacity
+              onPress={() =>
+                setDeleteTarget({
+                  id: item.id,
+                  preview: isAudio
+                    ? item.content || '🎙️ Message vocal'
+                    : firstAtt && !isAudio
+                    ? '📷 Photo'
+                    : (item.content || '').slice(0, 80),
+                })
+              }
+              style={{ padding: 5, opacity: 0.6 }}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            >
+              <Ionicons name="trash-outline" size={15} color="#FCA5A5" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={selectForReply}
+              style={{
+                padding: 5,
+                opacity: 0.65,
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            >
+              <Ionicons name="arrow-undo-outline" size={16} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+          </View>
         )}
 
         <TouchableOpacity
@@ -1179,6 +1220,88 @@ export default function ChatScreen() {
         </View>
       )}
       <FloatingHeartsBurst triggerKey={heartBurstKey} />
+
+      {/* Cross-platform Delete / Unsend Message Confirmation Modal */}
+      <Modal visible={!!deleteTarget} animationType="fade" transparent>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.76)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 24,
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              backgroundColor: COLORS.surface,
+              borderRadius: 24,
+              padding: 22,
+              borderWidth: 1,
+              borderColor: COLORS.surfaceBorder,
+            }}
+          >
+            <Text style={{ color: COLORS.textPrimary, fontSize: 17, fontWeight: '800', marginBottom: 6 }}>
+              Retirer ce message ?
+            </Text>
+            {!!deleteTarget?.preview && (
+              <Text
+                style={{
+                  color: COLORS.textSecondary,
+                  fontSize: 13,
+                  fontStyle: 'italic',
+                  backgroundColor: COLORS.surfaceElevated,
+                  padding: 10,
+                  borderRadius: 12,
+                  marginBottom: 10,
+                }}
+                numberOfLines={2}
+              >
+                « {deleteTarget.preview} »
+              </Text>
+            )}
+            <Text style={{ color: COLORS.textMuted, fontSize: 12.5, marginBottom: 18 }}>
+              Ce message sera retiré pour vous deux.
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: COLORS.surfaceElevated,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+                onPress={() => setDeleteTarget(null)}
+                disabled={deletingMsg}
+              >
+                <Text style={{ color: COLORS.textPrimary, fontWeight: '700' }}>Annuler</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: '#EF4444',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+                onPress={confirmDeleteMessage}
+                disabled={deletingMsg}
+              >
+                {deletingMsg ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={{ color: '#fff', fontWeight: '800' }}>Retirer 🗑️</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
