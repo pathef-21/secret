@@ -13,6 +13,7 @@ from apps.notifications_app.services import send_push_notification
 class ConversationMessagesView(generics.ListAPIView):
     serializer_class = MessageSerializer
     permission_classes = (permissions.IsAuthenticated, IsCoupleMember)
+    pagination_class = None  # Keep all couple messages visible without dropping after 20 items
 
     def get_queryset(self):
         user = self.request.user

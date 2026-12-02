@@ -87,7 +87,7 @@ export default function ChatScreen() {
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.vibrate) {
       try {
         navigator.vibrate(0);
-      } catch {}
+      } catch { }
     }
   }, []);
 
@@ -101,7 +101,7 @@ export default function ChatScreen() {
       }
       const ctx = audioCtxRef.current;
       if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
+        ctx.resume().catch(() => { });
       }
       const now = ctx.currentTime;
 
@@ -132,7 +132,7 @@ export default function ChatScreen() {
         // Outgoing ringback tone ("tuuut...")
         beep(440, now, 0.7, 0.12);
       }
-    } catch {}
+    } catch { }
   }, []);
 
   // Play ringtone automatically while calling or receiving an incoming call
@@ -163,26 +163,80 @@ export default function ChatScreen() {
     }
   }, []);
 
+  const initialHistoryLoadedRef = useRef(false);
+
   const fetchMessages = useCallback(async () => {
     try {
       const res = await api.get('/chat/messages/');
-      const list = Array.isArray(res.data) ? res.data : (res.data?.results || []);
+      const page1 = Array.isArray(res.data) ? res.data : (res.data?.results || []);
+
+      // On first load, if backend is paginated (20/page), fetch all remaining pages so NO older message ever disappears!
+      let fullInitialList = null;
+      if (!initialHistoryLoadedRef.current && !Array.isArray(res.data) && res.data?.next) {
+        const collected = [...page1];
+        let nextUrl = res.data.next;
+        let pageGuard = 0;
+        while (nextUrl && pageGuard < 40) {
+          pageGuard += 1;
+          try {
+            // Extract relative path+query after /api so axios baseURL + auth header work cleanly
+            const idx = nextUrl.indexOf('/chat/messages/');
+            const relUrl = idx >= 0 ? nextUrl.slice(idx) : nextUrl;
+            const nextRes = await api.get(relUrl);
+            const nextItems = Array.isArray(nextRes.data) ? nextRes.data : (nextRes.data?.results || []);
+            collected.push(...nextItems);
+            nextUrl = !Array.isArray(nextRes.data) ? nextRes.data?.next : null;
+          } catch {
+            break;
+          }
+        }
+        fullInitialList = collected;
+      }
+      initialHistoryLoadedRef.current = true;
+
       setMessages((prev) => {
-        // Avoid resetting <audio> elements every 3s when nothing changed,
-        // BUT always update immediately when a message's read status ("Vu") changes!
+        // Build merged list: fresh page1 (or fullInitialList) + any older messages already loaded
+        let merged;
+        if (fullInitialList) {
+          const seen = new Set();
+          merged = fullInitialList.filter((m) => {
+            const k = String(m.id);
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          });
+        } else if (Array.isArray(res.data)) {
+          // Unpaginated full list from backend
+          merged = page1;
+        } else {
+          // Paginated poll: update latest page items (including read statuses & deletions in top window)
+          // while preserving ALL older messages below page 1!
+          const page1Ids = new Set(page1.map((m) => String(m.id)));
+          const oldestInPage1Ms =
+            page1.length > 0
+              ? new Date(page1[page1.length - 1].created_at).getTime()
+              : Infinity;
+          const olderPreserved = prev.filter((m) => {
+            if (page1Ids.has(String(m.id))) return false;
+            const t = new Date(m.created_at).getTime();
+            return !Number.isNaN(t) && t < oldestInPage1Ms;
+          });
+          merged = [...page1, ...olderPreserved];
+        }
+
         const readSig = (arr) =>
           arr
             .slice(0, 30)
             .map((m) => `${m.id}:${(m.statuses || []).some((s) => s.status === 'read') ? 1 : 0}`)
             .join(',');
         if (
-          prev.length === list.length &&
-          (list.length === 0 || String(prev[0]?.id) === String(list[0]?.id)) &&
-          readSig(prev) === readSig(list)
+          prev.length === merged.length &&
+          (merged.length === 0 || String(prev[0]?.id) === String(merged[0]?.id)) &&
+          readSig(prev) === readSig(merged)
         ) {
           return prev;
         }
-        return list;
+        return merged;
       });
       markAsRead();
     } catch (e) {
@@ -220,7 +274,7 @@ export default function ChatScreen() {
     if (peerConnRef.current) {
       try {
         peerConnRef.current.close();
-      } catch {}
+      } catch { }
       peerConnRef.current = null;
     }
     if (localStreamRef.current) {
@@ -233,7 +287,7 @@ export default function ChatScreen() {
         if (remoteAudioRef.current.parentNode) {
           remoteAudioRef.current.parentNode.removeChild(remoteAudioRef.current);
         }
-      } catch {}
+      } catch { }
       remoteAudioRef.current = null;
     }
     pendingOfferRef.current = null;
@@ -269,7 +323,7 @@ export default function ChatScreen() {
           remoteAudioRef.current = audioEl;
         }
         remoteAudioRef.current.srcObject = event.streams[0];
-        remoteAudioRef.current.play().catch(() => {});
+        remoteAudioRef.current.play().catch(() => { });
       }
     };
     pc.onconnectionstatechange = () => {
@@ -346,7 +400,7 @@ export default function ChatScreen() {
       for (const cand of pendingIceRef.current) {
         try {
           await pc.addIceCandidate(new RTCIceCandidate(cand));
-        } catch {}
+        } catch { }
       }
       pendingIceRef.current = [];
       const answer = await pc.createAnswer();
@@ -397,7 +451,7 @@ export default function ChatScreen() {
     if (Platform.OS === 'web' && remoteAudioRef.current) {
       remoteAudioRef.current.volume = nextSpeaker ? 1.0 : 0.35;
       remoteAudioRef.current.muted = false;
-      remoteAudioRef.current.play().catch(() => {});
+      remoteAudioRef.current.play().catch(() => { });
     } else if (Platform.OS !== 'web') {
       try {
         await Audio.setAudioModeAsync({
@@ -405,7 +459,7 @@ export default function ChatScreen() {
           playsInSilentModeIOS: true,
           playThroughEarpieceAndroid: !nextSpeaker,
         });
-      } catch {}
+      } catch { }
     }
   };
 
@@ -451,16 +505,16 @@ export default function ChatScreen() {
             for (const cand of pendingIceRef.current) {
               try {
                 await peerConnRef.current.addIceCandidate(new RTCIceCandidate(cand));
-              } catch {}
+              } catch { }
             }
             pendingIceRef.current = [];
             setCallStatus('connected');
-          } catch {}
+          } catch { }
         } else if (signal_type === 'ice' && payload?.candidate) {
           if (peerConnRef.current && peerConnRef.current.remoteDescription) {
             try {
               await peerConnRef.current.addIceCandidate(new RTCIceCandidate(payload.candidate));
-            } catch {}
+            } catch { }
           } else {
             pendingIceRef.current.push(payload.candidate);
           }
@@ -564,10 +618,10 @@ export default function ChatScreen() {
         const mimeType = MediaRecorder.isTypeSupported('audio/mp4')
           ? 'audio/mp4'
           : MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-          ? 'audio/webm;codecs=opus'
-          : MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : '';
+            ? 'audio/webm;codecs=opus'
+            : MediaRecorder.isTypeSupported('audio/webm')
+              ? 'audio/webm'
+              : '';
         const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
         mediaChunksRef.current = [];
         recorder.ondataavailable = (e) => {
@@ -618,12 +672,12 @@ export default function ChatScreen() {
       try {
         mediaRecorderRef.current.recorder.stop();
         mediaRecorderRef.current.stream.getTracks().forEach((t) => t.stop());
-      } catch {}
+      } catch { }
       mediaRecorderRef.current = null;
     } else if (nativeRecordingRef.current) {
       try {
         await nativeRecordingRef.current.stopAndUnloadAsync();
-      } catch {}
+      } catch { }
       nativeRecordingRef.current = null;
     }
   };
@@ -820,8 +874,8 @@ export default function ChatScreen() {
         content: isAudio
           ? item.content || '🎙️ Message vocal'
           : firstAtt && !isAudio
-          ? '📷 Photo'
-          : (item.content || '').slice(0, 80),
+            ? '📷 Photo'
+            : (item.content || '').slice(0, 80),
         message_type: item.message_type,
       });
     };
@@ -843,8 +897,8 @@ export default function ChatScreen() {
                   preview: isAudio
                     ? item.content || '🎙️ Message vocal'
                     : firstAtt && !isAudio
-                    ? '📷 Photo'
-                    : (item.content || '').slice(0, 80),
+                      ? '📷 Photo'
+                      : (item.content || '').slice(0, 80),
                 })
               }
               style={{ padding: 5, opacity: 0.6 }}
@@ -1040,8 +1094,8 @@ export default function ChatScreen() {
               {callStatus === 'incoming'
                 ? `📞 Appel vocal de ${callerName}...`
                 : callStatus === 'calling'
-                ? `📞 Appel de ${callerName} en cours...`
-                : `🎙️ En appel avec ${callerName} • ${formatDuration(callSeconds)}`}
+                  ? `📞 Appel de ${callerName} en cours...`
+                  : `🎙️ En appel avec ${callerName} • ${formatDuration(callSeconds)}`}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -1554,7 +1608,4 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 21,
     justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 8,
-  },
-});
+    alignItems: 
