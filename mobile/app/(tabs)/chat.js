@@ -87,7 +87,7 @@ export default function ChatScreen() {
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.vibrate) {
       try {
         navigator.vibrate(0);
-      } catch { }
+      } catch {}
     }
   }, []);
 
@@ -101,7 +101,7 @@ export default function ChatScreen() {
       }
       const ctx = audioCtxRef.current;
       if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => { });
+        ctx.resume().catch(() => {});
       }
       const now = ctx.currentTime;
 
@@ -132,7 +132,7 @@ export default function ChatScreen() {
         // Outgoing ringback tone ("tuuut...")
         beep(440, now, 0.7, 0.12);
       }
-    } catch { }
+    } catch {}
   }, []);
 
   // Play ringtone automatically while calling or receiving an incoming call
@@ -274,7 +274,7 @@ export default function ChatScreen() {
     if (peerConnRef.current) {
       try {
         peerConnRef.current.close();
-      } catch { }
+      } catch {}
       peerConnRef.current = null;
     }
     if (localStreamRef.current) {
@@ -287,7 +287,7 @@ export default function ChatScreen() {
         if (remoteAudioRef.current.parentNode) {
           remoteAudioRef.current.parentNode.removeChild(remoteAudioRef.current);
         }
-      } catch { }
+      } catch {}
       remoteAudioRef.current = null;
     }
     pendingOfferRef.current = null;
@@ -323,7 +323,7 @@ export default function ChatScreen() {
           remoteAudioRef.current = audioEl;
         }
         remoteAudioRef.current.srcObject = event.streams[0];
-        remoteAudioRef.current.play().catch(() => { });
+        remoteAudioRef.current.play().catch(() => {});
       }
     };
     pc.onconnectionstatechange = () => {
@@ -400,7 +400,7 @@ export default function ChatScreen() {
       for (const cand of pendingIceRef.current) {
         try {
           await pc.addIceCandidate(new RTCIceCandidate(cand));
-        } catch { }
+        } catch {}
       }
       pendingIceRef.current = [];
       const answer = await pc.createAnswer();
@@ -451,7 +451,7 @@ export default function ChatScreen() {
     if (Platform.OS === 'web' && remoteAudioRef.current) {
       remoteAudioRef.current.volume = nextSpeaker ? 1.0 : 0.35;
       remoteAudioRef.current.muted = false;
-      remoteAudioRef.current.play().catch(() => { });
+      remoteAudioRef.current.play().catch(() => {});
     } else if (Platform.OS !== 'web') {
       try {
         await Audio.setAudioModeAsync({
@@ -459,7 +459,7 @@ export default function ChatScreen() {
           playsInSilentModeIOS: true,
           playThroughEarpieceAndroid: !nextSpeaker,
         });
-      } catch { }
+      } catch {}
     }
   };
 
@@ -505,16 +505,16 @@ export default function ChatScreen() {
             for (const cand of pendingIceRef.current) {
               try {
                 await peerConnRef.current.addIceCandidate(new RTCIceCandidate(cand));
-              } catch { }
+              } catch {}
             }
             pendingIceRef.current = [];
             setCallStatus('connected');
-          } catch { }
+          } catch {}
         } else if (signal_type === 'ice' && payload?.candidate) {
           if (peerConnRef.current && peerConnRef.current.remoteDescription) {
             try {
               await peerConnRef.current.addIceCandidate(new RTCIceCandidate(payload.candidate));
-            } catch { }
+            } catch {}
           } else {
             pendingIceRef.current.push(payload.candidate);
           }
@@ -618,10 +618,10 @@ export default function ChatScreen() {
         const mimeType = MediaRecorder.isTypeSupported('audio/mp4')
           ? 'audio/mp4'
           : MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-            ? 'audio/webm;codecs=opus'
-            : MediaRecorder.isTypeSupported('audio/webm')
-              ? 'audio/webm'
-              : '';
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : '';
         const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
         mediaChunksRef.current = [];
         recorder.ondataavailable = (e) => {
@@ -672,12 +672,12 @@ export default function ChatScreen() {
       try {
         mediaRecorderRef.current.recorder.stop();
         mediaRecorderRef.current.stream.getTracks().forEach((t) => t.stop());
-      } catch { }
+      } catch {}
       mediaRecorderRef.current = null;
     } else if (nativeRecordingRef.current) {
       try {
         await nativeRecordingRef.current.stopAndUnloadAsync();
-      } catch { }
+      } catch {}
       nativeRecordingRef.current = null;
     }
   };
@@ -874,8 +874,8 @@ export default function ChatScreen() {
         content: isAudio
           ? item.content || '🎙️ Message vocal'
           : firstAtt && !isAudio
-            ? '📷 Photo'
-            : (item.content || '').slice(0, 80),
+          ? '📷 Photo'
+          : (item.content || '').slice(0, 80),
         message_type: item.message_type,
       });
     };
@@ -897,8 +897,8 @@ export default function ChatScreen() {
                   preview: isAudio
                     ? item.content || '🎙️ Message vocal'
                     : firstAtt && !isAudio
-                      ? '📷 Photo'
-                      : (item.content || '').slice(0, 80),
+                    ? '📷 Photo'
+                    : (item.content || '').slice(0, 80),
                 })
               }
               style={{ padding: 5, opacity: 0.6 }}
@@ -1094,8 +1094,8 @@ export default function ChatScreen() {
               {callStatus === 'incoming'
                 ? `📞 Appel vocal de ${callerName}...`
                 : callStatus === 'calling'
-                  ? `📞 Appel de ${callerName} en cours...`
-                  : `🎙️ En appel avec ${callerName} • ${formatDuration(callSeconds)}`}
+                ? `📞 Appel de ${callerName} en cours...`
+                : `🎙️ En appel avec ${callerName} • ${formatDuration(callSeconds)}`}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -1608,4 +1608,7 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 21,
     justifyContent: 'center',
-    alignItems: 
+    alignItems: 'center',
+    marginLeft: 8,
+  },
+});
