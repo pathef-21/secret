@@ -51,7 +51,6 @@ export default function HomeScreen() {
   // One-time Instant viewer modal & reply to chat
   const [viewingInstant, setViewingInstant] = useState(null);
   const [openingInstant, setOpeningInstant] = useState(false);
-  const [replyingInstantTarget, setReplyingInstantTarget] = useState(null);
   const [instantReplyText, setInstantReplyText] = useState('');
   const [sendingInstantReply, setSendingInstantReply] = useState(false);
   const [instantReplyError, setInstantReplyError] = useState('');
@@ -478,7 +477,6 @@ export default function HomeScreen() {
       await api.post(`/flames/instants/${instantId}/reply/`, { content: text });
       setInstantReplyText('');
       setViewingInstant(null);
-      setReplyingInstantTarget(null);
       fetchDashboardData();
       router.push('/(tabs)/chat');
     } catch (e) {
@@ -877,28 +875,6 @@ export default function HomeScreen() {
                 ? 'Déjà vu 👁️'
                 : 'En attente...'}
             </Text>
-            {instants?.partner_sent_today && !instants?.partner_instant?.can_view && instants?.partner_instant?.id && (
-              <TouchableOpacity
-                onPress={() => {
-                  setInstantReplyText('');
-                  setInstantReplyError('');
-                  setReplyingInstantTarget(instants.partner_instant);
-                }}
-                style={{
-                  marginTop: 6,
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
-                  borderRadius: 12,
-                  backgroundColor: 'rgba(242, 167, 198, 0.16)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(242, 167, 198, 0.45)',
-                }}
-              >
-                <Text style={{ color: COLORS.primaryRose, fontSize: 11, fontWeight: '700' }}>
-                  💬 Répondre
-                </Text>
-              </TouchableOpacity>
-            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -1658,104 +1634,6 @@ export default function HomeScreen() {
           >
             <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>Fermer l’Instant</Text>
           </TouchableOpacity>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* Modal 3: Reply to Already-Viewed Instant -> Sent Directly to Chat */}
-      <Modal visible={!!replyingInstantTarget} animationType="slide" transparent>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' }}
-        >
-          <View
-            style={{
-              backgroundColor: COLORS.surface,
-              borderTopLeftRadius: 26,
-              borderTopRightRadius: 26,
-              padding: 20,
-              paddingBottom: 32,
-              borderTopWidth: 1,
-              borderColor: COLORS.surfaceBorder,
-            }}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={{ color: COLORS.textPrimary, fontSize: 16, fontWeight: '800' }}>
-                💬 Répondre à l’Instant de {replyingInstantTarget?.sender_name}
-              </Text>
-              <TouchableOpacity onPress={() => setReplyingInstantTarget(null)}>
-                <Ionicons name="close" size={24} color={COLORS.textMuted} />
-              </TouchableOpacity>
-            </View>
-            <Text style={{ color: COLORS.textMuted, fontSize: 12.5, marginBottom: 14 }}>
-              Ta réponse apparaîtra directement dans le chat avec l’aperçu de l’Instant.
-            </Text>
-
-            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginBottom: 14 }}>
-              {['❤️', '🔥', '😍', '😂'].map((emoji) => (
-                <TouchableOpacity
-                  key={emoji}
-                  disabled={sendingInstantReply}
-                  onPress={() => handleReplyToInstant(replyingInstantTarget?.id, emoji)}
-                  style={{
-                    backgroundColor: COLORS.surfaceElevated,
-                    paddingHorizontal: 14,
-                    paddingVertical: 8,
-                    borderRadius: 20,
-                    borderWidth: 1,
-                    borderColor: COLORS.surfaceBorder,
-                  }}
-                >
-                  <Text style={{ fontSize: 18 }}>{emoji}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {!!instantReplyError && (
-              <Text style={{ color: '#FF6B8B', fontSize: 12.5, marginBottom: 10 }}>
-                {instantReplyError}
-              </Text>
-            )}
-
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <TextInput
-                style={{
-                  flex: 1,
-                  backgroundColor: COLORS.surfaceElevated,
-                  borderRadius: 16,
-                  paddingHorizontal: 14,
-                  paddingVertical: 12,
-                  color: COLORS.textPrimary,
-                  borderWidth: 1,
-                  borderColor: COLORS.surfaceBorder,
-                }}
-                placeholder="Écris ta réponse..."
-                placeholderTextColor={COLORS.textMuted}
-                value={instantReplyText}
-                onChangeText={setInstantReplyText}
-                autoFocus
-                returnKeyType="send"
-                onSubmitEditing={() => handleReplyToInstant(replyingInstantTarget?.id)}
-              />
-              <TouchableOpacity
-                disabled={sendingInstantReply || !instantReplyText.trim()}
-                onPress={() => handleReplyToInstant(replyingInstantTarget?.id)}
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 16,
-                  backgroundColor: instantReplyText.trim() ? COLORS.primaryRose : COLORS.surfaceElevated,
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                }}
-              >
-                {sendingInstantReply ? (
-                  <ActivityIndicator color={COLORS.deepBlack} size="small" />
-                ) : (
-                  <Ionicons name="send" size={20} color={instantReplyText.trim() ? COLORS.deepBlack : COLORS.textMuted} />
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
         </KeyboardAvoidingView>
       </Modal>
       </ScrollView>
