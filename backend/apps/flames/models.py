@@ -24,11 +24,38 @@ class Flame(models.Model):
     def __str__(self):
         return f"Flame for couple {self.couple.id}: {self.current_streak} days"
 
+    def is_streak_expired(self, today=None) -> bool:
+        """
+        Retourne True si une journée complète (24h, fuseau Africa/Dakar) s'est écoulée
+        sans que les deux partenaires valident l'Instant du jour.
+        """
+        if self.current_streak <= 0:
+            return False
+        if not self.last_streak_date:
+            return True
+        today = today or get_current_dakar_date()
+        yesterday = today - timedelta(days=1)
+        return self.last_streak_date < yesterday
+
+    def refresh_streak(self, today=None, save=True) -> int:
+        """
+        Remet automatiquement current_streak à 0 si l'un des partenaires a oublié
+        de faire l'Instant du jour pendant 24h (dernier jour validé antérieur à hier).
+        """
+        today = today or get_current_dakar_date()
+        if self.is_streak_expired(today=today):
+            self.current_streak = 0
+            if save and self.pk:
+                self.save(update_fields=['current_streak', 'updated_at'])
+        return self.current_streak
+
     def _try_validate_daily_streak(self, user, today):
         """
         Valide la flamme du jour uniquement lorsque LES DEUX partenaires ont participé
         ET envoyé au moins un Instant (photo ou vidéo) aujourd'hui (fuseau Africa/Dakar).
         """
+        self.refresh_streak(today=today)
+
         if self.last_streak_date == today:
             return False, self.current_streak
 

@@ -40,6 +40,7 @@ class CoupleSerializer(serializers.ModelSerializer):
 
     def get_current_flame(self, obj):
         if hasattr(obj, 'flame'):
+            obj.flame.refresh_streak()
             return {
                 'current_streak': obj.flame.current_streak,
                 'longest_streak': obj.flame.longest_streak,

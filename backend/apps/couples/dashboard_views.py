@@ -47,11 +47,12 @@ class HomeDashboardView(APIView):
         }
         if hasattr(couple, 'flame'):
             flame = couple.flame
+            flame.refresh_streak(today=today_dakar)
             flame_info = {
                 'current_streak': flame.current_streak,
                 'longest_streak': flame.longest_streak,
                 'last_streak_date': flame.last_streak_date,
-                'is_lit_today': flame.last_streak_date == timezone.now().date()
+                'is_lit_today': flame.last_streak_date == today_dakar
             }
 
         # 3. Derniers messages & compteur non lus

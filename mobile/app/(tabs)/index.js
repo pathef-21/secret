@@ -11,10 +11,12 @@ import {
   Platform,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as ScreenCapture from 'expo-screen-capture';
 import { Video, ResizeMode } from 'expo-av';
 import api, { appendImageToFormData, resolveMediaUrl } from '../../src/services/api';
 import { downloadMediaFile } from '../../src/services/downloadMedia';
@@ -46,9 +48,14 @@ export default function HomeScreen() {
   const photoInputRef = useRef(null);
   const videoInputRef = useRef(null);
 
-  // One-time Instant viewer modal
+  // One-time Instant viewer modal & reply to chat
   const [viewingInstant, setViewingInstant] = useState(null);
   const [openingInstant, setOpeningInstant] = useState(false);
+  const [replyingInstantTarget, setReplyingInstantTarget] = useState(null);
+  const [instantReplyText, setInstantReplyText] = useState('');
+  const [sendingInstantReply, setSendingInstantReply] = useState(false);
+  const [instantReplyError, setInstantReplyError] = useState('');
+  const [instantPrivacyShield, setInstantPrivacyShield] = useState(false);
   const [burstKey, setBurstKey] = useState(0);
 
   // Live Home Personal Gallery (100% separated from Souvenirs)
@@ -376,11 +383,110 @@ export default function HomeScreen() {
         ...res.data,
         media_url: freshUrl,
       });
+      setInstantReplyText('');
+      setInstantReplyError('');
       fetchInstants();
     } catch {
       fetchInstants();
     } finally {
       setOpeningInstant(false);
+    }
+  };
+
+  // Block screenshots & screen recording whenever an Instant is being viewed
+  useEffect(() => {
+    if (!viewingInstant) {
+      setInstantPrivacyShield(false);
+      return;
+    }
+
+    const activeInstantId = viewingInstant.id;
+
+    if (Platform.OS !== 'web') {
+      let screenshotSub = null;
+      (async () => {
+        try {
+          await ScreenCapture.preventScreenCaptureAsync('instant-viewer');
+        } catch {}
+      })();
+
+      try {
+        screenshotSub = ScreenCapture.addScreenshotListener(() => {
+          setViewingInstant(null);
+          if (activeInstantId) {
+            api
+              .post(`/flames/instants/${activeInstantId}/reply/`, {
+                content: '⚠️ A tenté une capture d’écran de ton Instant 📸',
+              })
+              .catch(() => {});
+          }
+        });
+      } catch {}
+
+      return () => {
+        if (screenshotSub?.remove) {
+          screenshotSub.remove();
+        }
+        ScreenCapture.allowScreenCaptureAsync('instant-viewer').catch(() => {});
+      };
+    }
+
+    // Web best-effort anti-capture protection: block right-click, save/print/screenshot shortcuts & hide on blur
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const preventDefault = (e) => e.preventDefault();
+      const handleKeyDown = (e) => {
+        const key = (e.key || '').toLowerCase();
+        const isPrintScreen = e.key === 'PrintScreen' || e.keyCode === 44;
+        const isSaveOrPrint = (e.ctrlKey || e.metaKey) && (key === 's' || key === 'p');
+        const isMacScreenshot = e.metaKey && e.shiftKey && ['3', '4', '5'].includes(key);
+        if (isPrintScreen || isSaveOrPrint || isMacScreenshot) {
+          e.preventDefault();
+          setInstantPrivacyShield(true);
+        }
+      };
+      const handleBlur = () => setInstantPrivacyShield(true);
+      const handleVisibility = () => {
+        if (document.hidden) {
+          setInstantPrivacyShield(true);
+        }
+      };
+
+      document.addEventListener('contextmenu', preventDefault);
+      document.addEventListener('dragstart', preventDefault);
+      window.addEventListener('keydown', handleKeyDown, true);
+      window.addEventListener('keyup', handleKeyDown, true);
+      window.addEventListener('blur', handleBlur);
+      document.addEventListener('visibilitychange', handleVisibility);
+
+      return () => {
+        document.removeEventListener('contextmenu', preventDefault);
+        document.removeEventListener('dragstart', preventDefault);
+        window.removeEventListener('keydown', handleKeyDown, true);
+        window.removeEventListener('keyup', handleKeyDown, true);
+        window.removeEventListener('blur', handleBlur);
+        document.removeEventListener('visibilitychange', handleVisibility);
+      };
+    }
+  }, [viewingInstant]);
+
+  const handleReplyToInstant = async (instantId, customText = null) => {
+    const text = (customText !== null ? customText : instantReplyText).trim();
+    if (!instantId || !text || sendingInstantReply) return;
+    setSendingInstantReply(true);
+    setInstantReplyError('');
+    try {
+      await api.post(`/flames/instants/${instantId}/reply/`, { content: text });
+      setInstantReplyText('');
+      setViewingInstant(null);
+      setReplyingInstantTarget(null);
+      fetchDashboardData();
+      router.push('/(tabs)/chat');
+    } catch (e) {
+      setInstantReplyError(
+        e?.response?.data?.detail || 'Impossible d’envoyer ta réponse. Réessaie.'
+      );
+    } finally {
+      setSendingInstantReply(false);
     }
   };
 
@@ -771,6 +877,28 @@ export default function HomeScreen() {
                 ? 'Déjà vu 👁️'
                 : 'En attente...'}
             </Text>
+            {instants?.partner_sent_today && !instants?.partner_instant?.can_view && instants?.partner_instant?.id && (
+              <TouchableOpacity
+                onPress={() => {
+                  setInstantReplyText('');
+                  setInstantReplyError('');
+                  setReplyingInstantTarget(instants.partner_instant);
+                }}
+                style={{
+                  marginTop: 6,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 12,
+                  backgroundColor: 'rgba(242, 167, 198, 0.16)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(242, 167, 198, 0.45)',
+                }}
+              >
+                <Text style={{ color: COLORS.primaryRose, fontSize: 11, fontWeight: '700' }}>
+                  💬 Répondre
+                </Text>
+              </TouchableOpacity>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -1364,14 +1492,17 @@ export default function HomeScreen() {
 
       {/* Modal 2: Full-Screen One-Time Instant Viewer */}
       <Modal visible={!!viewingInstant} animationType="fade" transparent={false}>
-        <View style={{ flex: 1, backgroundColor: '#000', justifyContent: 'space-between', paddingTop: 48, paddingBottom: 34, paddingHorizontal: 18 }}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={{ flex: 1, backgroundColor: '#000', justifyContent: 'space-between', paddingTop: 48, paddingBottom: 28, paddingHorizontal: 18 }}
+        >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View>
               <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800' }}>
                 🔥 Instant de {viewingInstant?.sender_name}
               </Text>
               <Text style={{ color: '#FF3B6B', fontSize: 12, fontWeight: '700', marginTop: 2 }}>
-                Vue unique (1×) — disparaîtra à la fermeture
+                🔒 Capture d’écran bloquée • Vue unique (1×)
               </Text>
             </View>
             <TouchableOpacity
@@ -1382,20 +1513,52 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
 
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', marginVertical: 16 }}>
-            {viewingInstant?.media_type === 'video' ? (
+          <View
+            style={[
+              { flex: 1, minHeight: 0, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', marginVertical: 10 },
+              Platform.OS === 'web' ? { userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } : null,
+            ]}
+          >
+            {instantPrivacyShield ? (
+              <View style={{ alignItems: 'center', padding: 24, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 18 }}>
+                <Ionicons name="shield-checkmark" size={44} color={COLORS.primaryRose} />
+                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '800', marginTop: 12, textAlign: 'center' }}>
+                  Instant masqué par sécurité 🔒
+                </Text>
+                <Text style={{ color: 'rgba(255,255,255,0.72)', fontSize: 12.5, marginTop: 6, textAlign: 'center' }}>
+                  Les captures d’écran ne sont pas autorisées sur les Instants.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setInstantPrivacyShield(false)}
+                  style={{
+                    marginTop: 14,
+                    backgroundColor: COLORS.primaryRose,
+                    paddingHorizontal: 18,
+                    paddingVertical: 9,
+                    borderRadius: 12,
+                  }}
+                >
+                  <Text style={{ color: COLORS.deepBlack, fontSize: 13, fontWeight: '800' }}>
+                    Revenir à l’Instant
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : viewingInstant?.media_type === 'video' ? (
               Platform.OS === 'web' ? (
                 <video
                   src={viewingInstant.media_url}
                   controls
+                  controlsList="nodownload noremoteplayback"
+                  disablePictureInPicture
+                  onContextMenu={(e) => e.preventDefault()}
                   autoPlay
                   playsInline
-                  style={{ width: '100%', maxHeight: '75vh', borderRadius: 16 }}
+                  style={{ width: '100%', maxHeight: '50vh', borderRadius: 16 }}
                 />
               ) : (
                 <Video
                   source={{ uri: viewingInstant.media_url }}
-                  style={{ width: '100%', height: 420, borderRadius: 16 }}
+                  style={{ width: '100%', height: 380, borderRadius: 16 }}
                   useNativeControls
                   shouldPlay
                   resizeMode={ResizeMode.CONTAIN}
@@ -1404,27 +1567,196 @@ export default function HomeScreen() {
             ) : viewingInstant?.media_url ? (
               <Image
                 source={{ uri: viewingInstant.media_url }}
-                style={{ width: '100%', height: '100%', borderRadius: 16 }}
+                style={[
+                  { width: '100%', height: '100%', borderRadius: 16 },
+                  Platform.OS === 'web' ? { pointerEvents: 'none' } : null,
+                ]}
                 resizeMode="contain"
               />
             ) : null}
           </View>
 
           {!!viewingInstant?.caption && (
-            <View style={{ backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 14, padding: 14, marginBottom: 12 }}>
-              <Text style={{ color: '#fff', fontSize: 15, textAlign: 'center', fontWeight: '600' }}>
+            <View style={{ backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 14, padding: 12, marginBottom: 10 }}>
+              <Text style={{ color: '#fff', fontSize: 14.5, textAlign: 'center', fontWeight: '600' }}>
                 {viewingInstant.caption}
               </Text>
             </View>
           )}
 
+          {/* Quick Reactions -> Direct to Chat */}
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginBottom: 10 }}>
+            {['❤️', '🔥', '😍', '😂'].map((emoji) => (
+              <TouchableOpacity
+                key={emoji}
+                disabled={sendingInstantReply}
+                onPress={() => handleReplyToInstant(viewingInstant?.id, emoji)}
+                style={{
+                  backgroundColor: 'rgba(255,255,255,0.14)',
+                  paddingHorizontal: 14,
+                  paddingVertical: 7,
+                  borderRadius: 20,
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.2)',
+                }}
+              >
+                <Text style={{ fontSize: 18 }}>{emoji}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {!!instantReplyError && (
+            <Text style={{ color: '#FF6B8B', fontSize: 12.5, textAlign: 'center', marginBottom: 8 }}>
+              {instantReplyError}
+            </Text>
+          )}
+
+          {/* Reply Input -> Sent Directly to Chat */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+            <TextInput
+              style={{
+                flex: 1,
+                backgroundColor: 'rgba(255,255,255,0.14)',
+                borderRadius: 22,
+                paddingHorizontal: 16,
+                paddingVertical: 11,
+                color: '#fff',
+                fontSize: 14,
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.24)',
+              }}
+              placeholder="Répondre à l’Instant (envoyé dans le chat)..."
+              placeholderTextColor="rgba(255,255,255,0.65)"
+              value={instantReplyText}
+              onChangeText={setInstantReplyText}
+              returnKeyType="send"
+              onSubmitEditing={() => handleReplyToInstant(viewingInstant?.id)}
+            />
+            <TouchableOpacity
+              disabled={sendingInstantReply || !instantReplyText.trim()}
+              onPress={() => handleReplyToInstant(viewingInstant?.id)}
+              style={{
+                width: 46,
+                height: 46,
+                borderRadius: 23,
+                backgroundColor: instantReplyText.trim() ? COLORS.primaryRose : 'rgba(255,255,255,0.2)',
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
+            >
+              {sendingInstantReply ? (
+                <ActivityIndicator color={COLORS.deepBlack} size="small" />
+              ) : (
+                <Ionicons name="send" size={20} color={instantReplyText.trim() ? COLORS.deepBlack : '#fff'} />
+              )}
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
-            style={{ backgroundColor: COLORS.primaryRose, borderRadius: 14, height: 48, justifyContent: 'center', alignItems: 'center' }}
+            style={{ backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 14, height: 42, justifyContent: 'center', alignItems: 'center' }}
             onPress={() => setViewingInstant(null)}
           >
-            <Text style={{ color: COLORS.deepBlack, fontSize: 15, fontWeight: '800' }}>Fermer l’Instant</Text>
+            <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>Fermer l’Instant</Text>
           </TouchableOpacity>
-        </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Modal 3: Reply to Already-Viewed Instant -> Sent Directly to Chat */}
+      <Modal visible={!!replyingInstantTarget} animationType="slide" transparent>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' }}
+        >
+          <View
+            style={{
+              backgroundColor: COLORS.surface,
+              borderTopLeftRadius: 26,
+              borderTopRightRadius: 26,
+              padding: 20,
+              paddingBottom: 32,
+              borderTopWidth: 1,
+              borderColor: COLORS.surfaceBorder,
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ color: COLORS.textPrimary, fontSize: 16, fontWeight: '800' }}>
+                💬 Répondre à l’Instant de {replyingInstantTarget?.sender_name}
+              </Text>
+              <TouchableOpacity onPress={() => setReplyingInstantTarget(null)}>
+                <Ionicons name="close" size={24} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ color: COLORS.textMuted, fontSize: 12.5, marginBottom: 14 }}>
+              Ta réponse apparaîtra directement dans le chat avec l’aperçu de l’Instant.
+            </Text>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginBottom: 14 }}>
+              {['❤️', '🔥', '😍', '😂'].map((emoji) => (
+                <TouchableOpacity
+                  key={emoji}
+                  disabled={sendingInstantReply}
+                  onPress={() => handleReplyToInstant(replyingInstantTarget?.id, emoji)}
+                  style={{
+                    backgroundColor: COLORS.surfaceElevated,
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderRadius: 20,
+                    borderWidth: 1,
+                    borderColor: COLORS.surfaceBorder,
+                  }}
+                >
+                  <Text style={{ fontSize: 18 }}>{emoji}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {!!instantReplyError && (
+              <Text style={{ color: '#FF6B8B', fontSize: 12.5, marginBottom: 10 }}>
+                {instantReplyError}
+              </Text>
+            )}
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TextInput
+                style={{
+                  flex: 1,
+                  backgroundColor: COLORS.surfaceElevated,
+                  borderRadius: 16,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  color: COLORS.textPrimary,
+                  borderWidth: 1,
+                  borderColor: COLORS.surfaceBorder,
+                }}
+                placeholder="Écris ta réponse..."
+                placeholderTextColor={COLORS.textMuted}
+                value={instantReplyText}
+                onChangeText={setInstantReplyText}
+                autoFocus
+                returnKeyType="send"
+                onSubmitEditing={() => handleReplyToInstant(replyingInstantTarget?.id)}
+              />
+              <TouchableOpacity
+                disabled={sendingInstantReply || !instantReplyText.trim()}
+                onPress={() => handleReplyToInstant(replyingInstantTarget?.id)}
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 16,
+                  backgroundColor: instantReplyText.trim() ? COLORS.primaryRose : COLORS.surfaceElevated,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+              >
+                {sendingInstantReply ? (
+                  <ActivityIndicator color={COLORS.deepBlack} size="small" />
+                ) : (
+                  <Ionicons name="send" size={20} color={instantReplyText.trim() ? COLORS.deepBlack : COLORS.textMuted} />
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
       </ScrollView>
       <FloatingHeartsBurst triggerKey={burstKey} />

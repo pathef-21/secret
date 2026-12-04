@@ -39,6 +39,7 @@ class FlameDetailView(views.APIView):
     def get(self, request):
         couple = request.user.couple_membership.couple
         flame, _ = Flame.objects.get_or_create(couple=couple)
+        flame.refresh_streak()
         serializer = FlameSerializer(flame, context={'request': request})
         return Response(serializer.data)
 
@@ -68,6 +69,7 @@ class DailyInstantsView(views.APIView):
             partner_unviewed_count = partner_qs.filter(viewed_by_partner=False).count()
 
         flame, _ = Flame.objects.get_or_create(couple=couple)
+        flame.refresh_streak(today=today)
         return Response({
             'date': str(today),
             'my_sent_today': my_latest is not None,
@@ -204,3 +206,94 @@ class ViewDailyInstantView(views.APIView):
             'sender_name': sender_name,
             'created_at': instant.created_at.isoformat(),
         }, status=status.HTTP_200_OK)
+
+
+class ReplyDailyInstantView(views.APIView):
+    """
+    Permet de répondre à l'Instant du partenaire.
+    La réponse est créée comme un message dans le chat du couple (avec aperçu de l'Instant)
+    et diffusée immédiatement en temps réel via WebSocket.
+    """
+    permission_classes = (permissions.IsAuthenticated, IsCoupleMember)
+
+    def post(self, request, instant_id):
+        from asgiref.sync import async_to_sync
+        from channels.layers import get_channel_layer
+        from apps.messaging.models import Conversation, Message, MessageReadStatus
+        from apps.messaging.serializers import MessageSerializer
+
+        user = request.user
+        couple = user.couple_membership.couple
+        instant = get_object_or_404(DailyInstant, id=instant_id, couple=couple)
+
+        if instant.sender_id == user.id:
+            return Response(
+                {'detail': 'Vous ne pouvez pas répondre à votre propre Instant.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        content = (request.data.get('content') or '').strip()
+        if not content:
+            return Response(
+                {'detail': 'Le message de réponse ne peut pas être vide.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        conversation, _ = Conversation.objects.get_or_create(couple=couple)
+        message = Message.objects.create(
+            conversation=conversation,
+            sender=user,
+            message_type='text',
+            content=content,
+            reply_to_instant=instant,
+        )
+
+        # Record Flame activity
+        flame, _ = Flame.objects.get_or_create(couple=couple)
+        flame_increased, current_streak = flame.record_activity(user)
+
+        # Create ReadStatus & push notification for partner
+        partner = couple.get_partner_of(user)
+        if partner:
+            MessageReadStatus.objects.create(
+                message=message,
+                recipient=partner,
+                status='sent',
+            )
+            sender_name = (
+                user.profile.nickname
+                if hasattr(user, 'profile') and user.profile.nickname
+                else (user.first_name or user.username)
+            )
+            try:
+                send_push_notification(
+                    user=partner,
+                    title=f"🔥 {sender_name} a répondu à ton Instant",
+                    body=content[:100],
+                    data={'type': 'message', 'message_id': str(message.id)},
+                    notification_type='message',
+                )
+            except Exception:
+                pass
+
+        serialized = MessageSerializer(message, context={'request': request}).data
+
+        # Broadcast in real time to the couple's chat room
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    f'chat_couple_{couple.id}',
+                    {
+                        'type': 'chat_message',
+                        'message': serialized,
+                    },
+                )
+        except Exception:
+            pass
+
+        serialized['flame_info'] = {
+            'increased': flame_increased,
+            'current_streak': current_streak,
+        }
+        return Response(serialized, status=status.HTTP_201_CREATED)

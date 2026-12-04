@@ -10,6 +10,7 @@ class ChatWebSocketService {
     this.listeners = new Set();
     this.isConnected = false;
     this.reconnectTimeout = null;
+    this.pendingCallSignals = [];
   }
 
   async connect() {
@@ -27,6 +28,11 @@ class ChatWebSocketService {
       this.socket.onopen = () => {
         this.isConnected = true;
         this.notifyListeners({ type: 'connection_status', connected: true });
+        if (this.pendingCallSignals.length > 0) {
+          const queued = [...this.pendingCallSignals];
+          this.pendingCallSignals = [];
+          queued.forEach((msg) => this.send(msg));
+        }
       };
 
       this.socket.onmessage = (event) => {
@@ -94,11 +100,22 @@ class ChatWebSocketService {
   }
 
   sendCallSignal(signalType, payload = {}) {
-    return this.send({
+    const msg = {
       action: 'call_signal',
       signal_type: signalType,
       payload,
-    });
+    };
+    if (signalType === 'hangup' || signalType === 'reject') {
+      this.pendingCallSignals = [];
+    }
+    const ok = this.send(msg);
+    if (!ok) {
+      if (signalType !== 'hangup' && signalType !== 'reject') {
+        this.pendingCallSignals.push(msg);
+      }
+      this.connect();
+    }
+    return ok;
   }
 
   addListener(callback) {

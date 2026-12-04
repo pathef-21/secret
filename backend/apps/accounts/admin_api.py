@@ -66,7 +66,7 @@ class AdminStatsAPIView(APIView):
                 (m.user.profile.nickname if hasattr(m.user, 'profile') and m.user.profile.nickname else m.user.first_name or m.user.username)
                 for m in c.memberships.all()
             ]
-            flame_streak = c.flame.current_streak if hasattr(c, 'flame') else 0
+            flame_streak = c.flame.refresh_streak() if hasattr(c, 'flame') else 0
             flame_best = c.flame.longest_streak if hasattr(c, 'flame') else 0
             couples_list.append({
                 'id': str(c.id),

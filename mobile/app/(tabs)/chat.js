@@ -26,7 +26,30 @@ const ICE_SERVERS = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    // Relais TURN gratuits (indispensables en 4G/5G ou derrière NAT symétrique pour entendre la voix)
+    {
+      urls: [
+        'turn:openrelay.metered.ca:80',
+        'turn:openrelay.metered.ca:443',
+        'turn:openrelay.metered.ca:443?transport=tcp',
+        'turns:openrelay.metered.ca:443?transport=tcp',
+      ],
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
+    ...(process.env.EXPO_PUBLIC_TURN_URL
+      ? [
+          {
+            urls: process.env.EXPO_PUBLIC_TURN_URL,
+            username: process.env.EXPO_PUBLIC_TURN_USERNAME || '',
+            credential: process.env.EXPO_PUBLIC_TURN_CREDENTIAL || '',
+          },
+        ]
+      : []),
   ],
+  iceCandidatePoolSize: 6,
 };
 
 function formatDuration(sec) {
@@ -67,6 +90,8 @@ export default function ChatScreen() {
   const [callSeconds, setCallSeconds] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeakerOn, setIsSpeakerOn] = useState(true);
+  const [audioPlayBlocked, setAudioPlayBlocked] = useState(false);
+  const [callMediaState, setCallMediaState] = useState('');
   const peerConnRef = useRef(null);
   const localStreamRef = useRef(null);
   const remoteAudioRef = useRef(null);
@@ -299,50 +324,129 @@ export default function ChatScreen() {
     setCallSeconds(0);
     setIsMuted(false);
     setIsSpeakerOn(true);
+    setAudioPlayBlocked(false);
+    setCallMediaState('');
   }, [stopRingtone]);
+
+  // Pre-create and unlock the <audio> element INSIDE the user tap gesture (required by iOS Safari & Android Chrome)
+  const ensureRemoteAudioElement = useCallback(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return null;
+    if (!remoteAudioRef.current) {
+      const audioEl = document.createElement('audio');
+      audioEl.autoplay = true;
+      audioEl.playsInline = true;
+      audioEl.setAttribute('playsinline', 'true');
+      audioEl.setAttribute('webkit-playsinline', 'true');
+      audioEl.muted = false;
+      audioEl.volume = 1.0;
+      audioEl.style.position = 'fixed';
+      audioEl.style.width = '1px';
+      audioEl.style.height = '1px';
+      audioEl.style.opacity = '0';
+      audioEl.style.pointerEvents = 'none';
+      document.body.appendChild(audioEl);
+      remoteAudioRef.current = audioEl;
+    }
+    return remoteAudioRef.current;
+  }, []);
+
+  const unlockRemoteAudio = useCallback(() => {
+    const audioEl = ensureRemoteAudioElement();
+    if (!audioEl) return;
+    audioEl.muted = false;
+    audioEl.volume = isSpeakerOn ? 1.0 : 0.35;
+    audioEl
+      .play()
+      .then(() => setAudioPlayBlocked(false))
+      .catch(() => setAudioPlayBlocked(true));
+  }, [ensureRemoteAudioElement, isSpeakerOn]);
+
+  const startCallTimerOnce = useCallback(() => {
+    if (callTimerRef.current) return;
+    callTimerRef.current = setInterval(() => {
+      callSecondsRef.current += 1;
+      setCallSeconds(callSecondsRef.current);
+    }, 1000);
+  }, []);
 
   const createPeerConnection = useCallback(() => {
     if (typeof RTCPeerConnection === 'undefined') {
       throw new Error('Appels vocaux non supportés sur ce navigateur.');
     }
     const pc = new RTCPeerConnection(ICE_SERVERS);
+    let iceRestarted = false;
+
     pc.onicecandidate = (event) => {
       if (event.candidate) {
         chatWS.sendCallSignal('ice', { candidate: event.candidate });
       }
     };
     pc.ontrack = (event) => {
+      if (event.track) {
+        event.track.enabled = true;
+      }
       if (Platform.OS === 'web' && typeof document !== 'undefined') {
-        if (!remoteAudioRef.current) {
-          const audioEl = document.createElement('audio');
-          audioEl.autoplay = true;
-          audioEl.playsInline = true;
-          audioEl.volume = 1.0;
-          audioEl.style.display = 'none';
-          document.body.appendChild(audioEl);
-          remoteAudioRef.current = audioEl;
+        const audioEl = ensureRemoteAudioElement();
+        if (audioEl) {
+          const remoteStream =
+            event.streams && event.streams[0]
+              ? event.streams[0]
+              : typeof MediaStream !== 'undefined' && event.track
+              ? new MediaStream([event.track])
+              : null;
+          if (remoteStream) {
+            audioEl.srcObject = remoteStream;
+            audioEl.muted = false;
+            audioEl.volume = 1.0;
+            audioEl
+              .play()
+              .then(() => setAudioPlayBlocked(false))
+              .catch(() => setAudioPlayBlocked(true));
+          }
         }
-        remoteAudioRef.current.srcObject = event.streams[0];
-        remoteAudioRef.current.play().catch(() => {});
+      }
+    };
+    pc.oniceconnectionstatechange = () => {
+      const state = pc.iceConnectionState;
+      if (state === 'checking') {
+        setCallMediaState('Connexion audio...');
+      } else if (state === 'connected' || state === 'completed') {
+        clearTimeout(ringTimeoutRef.current);
+        stopRingtone();
+        callConnectedRef.current = true;
+        setCallStatus('connected');
+        setCallMediaState('');
+        startCallTimerOnce();
+      } else if (state === 'failed') {
+        if (!iceRestarted && typeof pc.restartIce === 'function') {
+          iceRestarted = true;
+          setCallMediaState('Reconnexion audio...');
+          try {
+            pc.restartIce();
+          } catch {}
+        } else {
+          setChatError('Connexion audio impossible (réseau bloqué). Réessayez.');
+          cleanupCall();
+        }
+      } else if (state === 'disconnected') {
+        setCallMediaState('Audio instable...');
       }
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         clearTimeout(ringTimeoutRef.current);
+        stopRingtone();
         callConnectedRef.current = true;
         setCallStatus('connected');
-        clearInterval(callTimerRef.current);
-        callTimerRef.current = setInterval(() => {
-          callSecondsRef.current += 1;
-          setCallSeconds(callSecondsRef.current);
-        }, 1000);
+        setCallMediaState('');
+        startCallTimerOnce();
       } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
         cleanupCall();
       }
     };
     peerConnRef.current = pc;
     return pc;
-  }, [cleanupCall]);
+  }, [cleanupCall, ensureRemoteAudioElement, startCallTimerOnce, stopRingtone]);
 
   // Start outgoing voice call
   const startVoiceCall = async () => {
@@ -352,24 +456,32 @@ export default function ChatScreen() {
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Unlock remote audio element synchronously inside user gesture
+      ensureRemoteAudioElement();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      stream.getAudioTracks().forEach((t) => {
+        t.enabled = true;
+      });
       localStreamRef.current = stream;
       const pc = createPeerConnection();
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
-      const offer = await pc.createOffer();
+      const offer = await pc.createOffer({ offerToReceiveAudio: true });
       await pc.setLocalDescription(offer);
 
       setCallStatus('calling');
+      setCallMediaState('Appel en cours...');
       isOutgoingCallRef.current = true;
       callConnectedRef.current = false;
       callSecondsRef.current = 0;
       setCallerName(partner?.profile?.nickname || partner?.first_name || 'Mon Bae');
-      const sent = chatWS.sendCallSignal('offer', { sdp: offer });
-      if (!sent) {
-        chatWS.connect();
-        setTimeout(() => chatWS.sendCallSignal('offer', { sdp: offer }), 1200);
-      }
+      chatWS.sendCallSignal('offer', { sdp: offer });
 
       // If partner doesn't answer after 30s -> log WhatsApp-style missed call
       clearTimeout(ringTimeoutRef.current);
@@ -390,8 +502,20 @@ export default function ChatScreen() {
   const acceptVoiceCall = async () => {
     if (!pendingOfferRef.current) return;
     setChatError('');
+    stopRingtone();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Unlock remote audio element synchronously inside user gesture
+      ensureRemoteAudioElement();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      stream.getAudioTracks().forEach((t) => {
+        t.enabled = true;
+      });
       localStreamRef.current = stream;
       const pc = createPeerConnection();
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
@@ -409,11 +533,8 @@ export default function ChatScreen() {
       chatWS.sendCallSignal('answer', { sdp: answer });
       callConnectedRef.current = true;
       setCallStatus('connected');
-      clearInterval(callTimerRef.current);
-      callTimerRef.current = setInterval(() => {
-        callSecondsRef.current += 1;
-        setCallSeconds(callSecondsRef.current);
-      }, 1000);
+      setCallMediaState('Connexion audio...');
+      startCallTimerOnce();
     } catch (e) {
       cleanupCall();
       setChatError('Impossible de répondre à l’appel (autorisez le micro).');
@@ -494,12 +615,12 @@ export default function ChatScreen() {
         const { signal_type, payload, sender_name } = data;
         if (signal_type === 'offer' && payload?.sdp) {
           pendingOfferRef.current = payload.sdp;
-          pendingIceRef.current = [];
           setCallerName(sender_name || partnerRef.current?.profile?.nickname || 'Mon Bae');
           setCallStatus('incoming');
         } else if (signal_type === 'answer' && payload?.sdp && peerConnRef.current) {
           try {
             clearTimeout(ringTimeoutRef.current);
+            stopRingtone();
             callConnectedRef.current = true;
             await peerConnRef.current.setRemoteDescription(new RTCSessionDescription(payload.sdp));
             for (const cand of pendingIceRef.current) {
@@ -509,6 +630,8 @@ export default function ChatScreen() {
             }
             pendingIceRef.current = [];
             setCallStatus('connected');
+            setCallMediaState('Connexion audio...');
+            startCallTimerOnce();
           } catch {}
         } else if (signal_type === 'ice' && payload?.candidate) {
           if (peerConnRef.current && peerConnRef.current.remoteDescription) {
@@ -534,7 +657,7 @@ export default function ChatScreen() {
       removeListener();
       clearTimeout(typingTimeoutRef.current);
     };
-  }, [fetchMessages, markAsRead, cleanupCall, logCallEventInChat]);
+  }, [fetchMessages, markAsRead, cleanupCall, logCallEventInChat, stopRingtone, startCallTimerOnce]);
 
   const handleTextChange = (text) => {
     setInputText(text);
@@ -928,13 +1051,17 @@ export default function ChatScreen() {
             isHeart && styles.heartBubble,
           ]}
         >
-          {/* WhatsApp-style Quoted Reply Preview inside bubble */}
+          {/* WhatsApp-style Quoted Reply Preview (message or Instant) inside bubble */}
           {item.reply_to_details && (
             <View
               style={{
-                backgroundColor: isMe ? 'rgba(23, 21, 28, 0.14)' : 'rgba(242, 167, 198, 0.12)',
+                backgroundColor: item.reply_to_details.is_instant
+                  ? (isMe ? 'rgba(23, 21, 28, 0.18)' : 'rgba(255, 140, 66, 0.16)')
+                  : (isMe ? 'rgba(23, 21, 28, 0.14)' : 'rgba(242, 167, 198, 0.12)'),
                 borderLeftWidth: 3,
-                borderLeftColor: isMe ? '#17151C' : COLORS.primaryRose,
+                borderLeftColor: item.reply_to_details.is_instant
+                  ? (isMe ? '#17151C' : '#FF8C42')
+                  : (isMe ? '#17151C' : COLORS.primaryRose),
                 borderRadius: 8,
                 paddingHorizontal: 9,
                 paddingVertical: 6,
@@ -945,12 +1072,16 @@ export default function ChatScreen() {
                 style={{
                   fontSize: 11,
                   fontWeight: '800',
-                  color: isMe ? '#17151C' : COLORS.primaryRose,
+                  color: item.reply_to_details.is_instant
+                    ? (isMe ? '#17151C' : '#FF8C42')
+                    : (isMe ? '#17151C' : COLORS.primaryRose),
                   marginBottom: 2,
                 }}
                 numberOfLines={1}
               >
-                {item.reply_to_details.sender_name}
+                {item.reply_to_details.is_instant
+                  ? `Réponse à l’Instant de ${item.reply_to_details.sender_name}`
+                  : item.reply_to_details.sender_name}
               </Text>
               <Text
                 style={{
@@ -1097,6 +1228,28 @@ export default function ChatScreen() {
                 ? `📞 Appel de ${callerName} en cours...`
                 : `🎙️ En appel avec ${callerName} • ${formatDuration(callSeconds)}`}
             </Text>
+            {!!callMediaState && callStatus === 'connected' && (
+              <Text style={{ color: '#FDE68A', fontSize: 11.5, marginTop: 2, fontWeight: '600' }}>
+                {callMediaState}
+              </Text>
+            )}
+            {audioPlayBlocked && callStatus === 'connected' && (
+              <TouchableOpacity
+                onPress={unlockRemoteAudio}
+                style={{
+                  marginTop: 6,
+                  alignSelf: 'flex-start',
+                  backgroundColor: '#4ADE80',
+                  paddingHorizontal: 12,
+                  paddingVertical: 5,
+                  borderRadius: 12,
+                }}
+              >
+                <Text style={{ color: '#052E16', fontSize: 12, fontWeight: '800' }}>
+                  🔊 Appuyer pour activer le son
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {callStatus === 'incoming' ? (

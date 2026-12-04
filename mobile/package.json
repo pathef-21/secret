@@ -25,6 +25,7 @@
     "expo-modules-core": "2.1.4",
     "expo-notifications": "~0.29.13",
     "expo-router": "~4.0.17",
+    "expo-screen-capture": "~7.0.1",
     "expo-secure-store": "~14.0.1",
     "expo-status-bar": "~2.0.1",
     "query-string": "^7.1.3",

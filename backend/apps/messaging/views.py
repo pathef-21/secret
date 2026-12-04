@@ -22,8 +22,11 @@ class ConversationMessagesView(generics.ListAPIView):
         return Message.objects.filter(
             conversation=conversation,
             deleted_for_all=False
-        ).select_related('sender', 'sender__profile', 'reply_to', 'reply_to__sender')\
-         .prefetch_related('attachments', 'reactions', 'reactions__user', 'statuses')\
+        ).select_related(
+            'sender', 'sender__profile',
+            'reply_to', 'reply_to__sender', 'reply_to__sender__profile',
+            'reply_to_instant', 'reply_to_instant__sender', 'reply_to_instant__sender__profile'
+        ).prefetch_related('attachments', 'reactions', 'reactions__user', 'statuses')\
          .order_by('-created_at')
 
 class SendMessageView(APIView):

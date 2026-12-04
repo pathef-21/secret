@@ -32,18 +32,44 @@ class MessageSerializer(serializers.ModelSerializer):
         model = Message
         fields = (
             'id', 'conversation', 'sender', 'message_type', 'content',
-            'reply_to', 'reply_to_details', 'attachments', 'reactions',
+            'reply_to', 'reply_to_instant', 'reply_to_details', 'attachments', 'reactions',
             'statuses', 'is_deleted', 'deleted_for_all', 'created_at', 'updated_at'
         )
         read_only_fields = ('id', 'conversation', 'sender', 'created_at', 'updated_at')
 
     def get_reply_to_details(self, obj):
         if obj.reply_to and not obj.reply_to.is_deleted:
+            sender = obj.reply_to.sender
+            sender_name = (
+                sender.profile.nickname
+                if hasattr(sender, 'profile') and sender.profile.nickname
+                else (sender.first_name or sender.username)
+            )
             return {
                 'id': str(obj.reply_to.id),
-                'sender_name': obj.reply_to.sender.profile.nickname or obj.reply_to.sender.username,
+                'sender_name': sender_name,
                 'content': obj.reply_to.content[:60] if obj.reply_to.content else f"[{obj.reply_to.get_message_type_display()}]",
-                'message_type': obj.reply_to.message_type
+                'message_type': obj.reply_to.message_type,
+                'is_instant': False,
+            }
+        if obj.reply_to_instant:
+            inst = obj.reply_to_instant
+            sender = inst.sender
+            sender_name = (
+                sender.profile.nickname
+                if hasattr(sender, 'profile') and sender.profile.nickname
+                else (sender.first_name or sender.username)
+            )
+            media_label = 'Vidéo' if inst.media_type == 'video' else 'Photo'
+            preview = f"🔥 Instant ({media_label})"
+            if inst.caption:
+                preview = f"{preview} : {inst.caption[:50]}"
+            return {
+                'id': str(inst.id),
+                'sender_name': sender_name,
+                'content': preview,
+                'message_type': 'instant',
+                'is_instant': True,
             }
         return None
 

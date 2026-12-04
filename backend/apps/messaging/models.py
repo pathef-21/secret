@@ -33,6 +33,13 @@ class Message(models.Model):
         blank=True,
         related_name='replies'
     )
+    reply_to_instant = models.ForeignKey(
+        'flames.DailyInstant',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='chat_replies'
+    )
     is_deleted = models.BooleanField(default=False)
     deleted_for_all = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
