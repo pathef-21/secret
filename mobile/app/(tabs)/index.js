@@ -443,7 +443,6 @@ export default function HomeScreen() {
           setInstantPrivacyShield(true);
         }
       };
-      const handleBlur = () => setInstantPrivacyShield(true);
       const handleVisibility = () => {
         if (document.hidden) {
           setInstantPrivacyShield(true);
@@ -454,7 +453,6 @@ export default function HomeScreen() {
       document.addEventListener('dragstart', preventDefault);
       window.addEventListener('keydown', handleKeyDown, true);
       window.addEventListener('keyup', handleKeyDown, true);
-      window.addEventListener('blur', handleBlur);
       document.addEventListener('visibilitychange', handleVisibility);
 
       return () => {
@@ -462,7 +460,6 @@ export default function HomeScreen() {
         document.removeEventListener('dragstart', preventDefault);
         window.removeEventListener('keydown', handleKeyDown, true);
         window.removeEventListener('keyup', handleKeyDown, true);
-        window.removeEventListener('blur', handleBlur);
         document.removeEventListener('visibilitychange', handleVisibility);
       };
     }
@@ -474,7 +471,20 @@ export default function HomeScreen() {
     setSendingInstantReply(true);
     setInstantReplyError('');
     try {
-      await api.post(`/flames/instants/${instantId}/reply/`, { content: text });
+      try {
+        await api.post(`/flames/instants/${instantId}/reply/`, { content: text });
+      } catch (primaryErr) {
+        const status = primaryErr?.response?.status;
+        // Fallback to standard chat send if the dedicated endpoint is unavailable or errors out
+        if (status !== 400) {
+          await api.post('/chat/send/', {
+            message_type: 'text',
+            content: `🔥 En réponse à ton Instant :\n${text}`,
+          });
+        } else {
+          throw primaryErr;
+        }
+      }
       setInstantReplyText('');
       setViewingInstant(null);
       fetchDashboardData();
@@ -1601,7 +1611,7 @@ export default function HomeScreen() {
                 borderWidth: 1,
                 borderColor: 'rgba(255,255,255,0.24)',
               }}
-              placeholder="Répondre à l’Instant (envoyé dans le chat)..."
+              placeholder="Répondre à l’Instant..."
               placeholderTextColor="rgba(255,255,255,0.65)"
               value={instantReplyText}
               onChangeText={setInstantReplyText}

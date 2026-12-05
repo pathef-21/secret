@@ -10,33 +10,84 @@ export const AuthProvider = ({ children }) => {
   const [couple, setCouple] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadStoredSession = async () => {
+  const saveCachedSession = async (userData, coupleData) => {
     try {
-      const accessToken = await storage.getItem('access_token');
-      if (accessToken) {
-        // Fetch current user and couple
-        const userRes = await api.get('/auth/me/');
-        setUser(userRes.data);
-
-        try {
-          const coupleRes = await api.get('/couples/me/');
-          setCouple(coupleRes.data);
-          // Connect to real-time WebSocket
-          chatWS.connect();
-        } catch (coupleErr) {
-          setCouple(null);
+      if (userData) {
+        await storage.setItem('cached_user', JSON.stringify(userData));
+      }
+      if (coupleData !== undefined) {
+        if (coupleData) {
+          await storage.setItem('cached_couple', JSON.stringify(coupleData));
+        } else {
+          await storage.deleteItem('cached_couple');
         }
       }
+    } catch {}
+  };
+
+  const loadStoredSession = async () => {
+    let hydratedFromCache = false;
+    try {
+      const accessToken = await storage.getItem('access_token');
+      const refreshToken = await storage.getItem('refresh_token');
+
+      if (!accessToken && !refreshToken) {
+        setIsLoading(false);
+        return;
+      }
+
+      // Instant startup: hydrate user & couple from local cache so the user NEVER stares at a 50s spinner
+      try {
+        const cachedUserRaw = await storage.getItem('cached_user');
+        const cachedCoupleRaw = await storage.getItem('cached_couple');
+        if (cachedUserRaw) {
+          const parsedUser = JSON.parse(cachedUserRaw);
+          if (parsedUser && parsedUser.id) {
+            setUser(parsedUser);
+            if (cachedCoupleRaw) {
+              setCouple(JSON.parse(cachedCoupleRaw));
+            }
+            hydratedFromCache = true;
+            setIsLoading(false);
+            chatWS.connect();
+          }
+        }
+      } catch {}
+
+      // Silently refresh fresh user & couple from backend (single request, no duplicate race)
+      const userRes = await api.get('/auth/me/');
+      setUser(userRes.data);
+
+      let latestCouple = null;
+      try {
+        const coupleRes = await api.get('/couples/me/');
+        latestCouple = coupleRes.data;
+        setCouple(latestCouple);
+        chatWS.connect();
+      } catch (coupleErr) {
+        if (coupleErr?.response?.status === 404) {
+          setCouple(null);
+          latestCouple = null;
+        }
+      }
+      await saveCachedSession(userRes.data, latestCouple);
     } catch (e) {
-      console.warn('Session restoration failed:', e);
+      const status = e?.response?.status;
+      if (status === 401 || status === 403) {
+        // Truly expired/revoked session -> return to login
+        setUser(null);
+        setCouple(null);
+      } else {
+        console.warn('Background session refresh failed (keeping cached session):', e?.message || e);
+      }
     } finally {
-      setIsLoading(false);
+      if (!hydratedFromCache) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    // Silently wake up Render free-tier backend as soon as the app opens
-    api.get('/auth/me/').catch(() => {});
     loadStoredSession();
     return () => {
       chatWS.disconnect();
@@ -51,13 +102,16 @@ export const AuthProvider = ({ children }) => {
     await storage.setItem('refresh_token', refresh);
     setUser(userData);
 
+    let coupleData = null;
     try {
       const coupleRes = await api.get('/couples/me/');
-      setCouple(coupleRes.data);
+      coupleData = coupleRes.data;
+      setCouple(coupleData);
       chatWS.connect();
     } catch {
       setCouple(null);
     }
+    await saveCachedSession(userData, coupleData);
     return userData;
   };
 
@@ -69,6 +123,7 @@ export const AuthProvider = ({ children }) => {
     await storage.setItem('refresh_token', refresh);
     setUser(createdUser);
     setCouple(null);
+    await saveCachedSession(createdUser, null);
     return createdUser;
   };
 
@@ -76,10 +131,10 @@ export const AuthProvider = ({ children }) => {
     try {
       const coupleRes = await api.get('/couples/me/');
       setCouple(coupleRes.data);
+      await saveCachedSession(null, coupleRes.data);
       chatWS.connect();
       return coupleRes.data;
     } catch {
-      setCouple(null);
       return null;
     }
   };
@@ -88,6 +143,7 @@ export const AuthProvider = ({ children }) => {
     try {
       const userRes = await api.get('/auth/me/');
       setUser(userRes.data);
+      await saveCachedSession(userRes.data, undefined);
       return userRes.data;
     } catch (e) {
       console.warn('Error refreshing user:', e);
@@ -105,6 +161,8 @@ export const AuthProvider = ({ children }) => {
     } finally {
       await storage.deleteItem('access_token');
       await storage.deleteItem('refresh_token');
+      await storage.deleteItem('cached_user');
+      await storage.deleteItem('cached_couple');
       chatWS.disconnect();
       setUser(null);
       setCouple(null);

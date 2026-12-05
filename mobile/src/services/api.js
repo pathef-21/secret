@@ -62,6 +62,39 @@ export function resolveMediaUrl(url) {
   return url.replace(/^http:\/\/man-ak-bae\.onrender\.com/, 'https://man-ak-bae.onrender.com');
 }
 
+// Single-flight JWT refresh mutex so concurrent 401s never race or wipe tokens
+let refreshInFlightPromise = null;
+
+async function refreshAccessToken() {
+  if (refreshInFlightPromise) {
+    return refreshInFlightPromise;
+  }
+  refreshInFlightPromise = (async () => {
+    const refreshToken = await storage.getItem('refresh_token');
+    if (!refreshToken) {
+      throw new Error('No refresh token available');
+    }
+    const res = await axios.post(
+      `${API_BASE_URL}/auth/refresh/`,
+      { refresh: refreshToken },
+      { timeout: 65000 }
+    );
+    const newAccess = res.data?.access;
+    const newRefresh = res.data?.refresh;
+    if (!newAccess) {
+      throw new Error('Invalid refresh response');
+    }
+    await storage.setItem('access_token', newAccess);
+    if (newRefresh) {
+      await storage.setItem('refresh_token', newRefresh);
+    }
+    return newAccess;
+  })().finally(() => {
+    refreshInFlightPromise = null;
+  });
+  return refreshInFlightPromise;
+}
+
 // Response interceptor: retry transient Render cold-start errors + auto-refresh JWT
 api.interceptors.response.use(
   (response) => response,
@@ -80,23 +113,22 @@ api.interceptors.response.use(
       return api(originalRequest);
     }
 
-    if (status === 401 && !originalRequest._retry) {
+    if (status === 401 && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;
       try {
-        const refreshToken = await storage.getItem('refresh_token');
-        if (refreshToken) {
-          const res = await axios.post(`${API_BASE_URL}/auth/refresh/`, {
-            refresh: refreshToken,
-          });
-          const newAccess = res.data.access;
-          await storage.setItem('access_token', newAccess);
-          originalRequest.headers.Authorization = `Bearer ${newAccess}`;
-          return api(originalRequest);
-        }
+        const newAccess = await refreshAccessToken();
+        originalRequest.headers.Authorization = `Bearer ${newAccess}`;
+        return api(originalRequest);
       } catch (refreshErr) {
-        // Refresh token expired or revoked, purge tokens
-        await storage.deleteItem('access_token');
-        await storage.deleteItem('refresh_token');
+        const refreshStatus = refreshErr?.response?.status;
+        // ONLY purge session if the server explicitly rejected the refresh token (401/403)
+        // Never log the user out on temporary network or Render wake-up errors!
+        if (refreshStatus === 401 || refreshStatus === 403) {
+          await storage.deleteItem('access_token');
+          await storage.deleteItem('refresh_token');
+          await storage.deleteItem('cached_user');
+          await storage.deleteItem('cached_couple');
+        }
       }
     }
     return Promise.reject(error);

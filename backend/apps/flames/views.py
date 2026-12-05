@@ -278,15 +278,17 @@ class ReplyDailyInstantView(views.APIView):
 
         serialized = MessageSerializer(message, context={'request': request}).data
 
-        # Broadcast in real time to the couple's chat room
+        # Broadcast in real time to the couple's chat room (JSON-safe payload)
         try:
+            import json
             channel_layer = get_channel_layer()
             if channel_layer:
+                ws_payload = json.loads(json.dumps(serialized, default=str))
                 async_to_sync(channel_layer.group_send)(
                     f'chat_couple_{couple.id}',
                     {
                         'type': 'chat_message',
-                        'message': serialized,
+                        'message': ws_payload,
                     },
                 )
         except Exception:
