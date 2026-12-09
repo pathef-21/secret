@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Audio } from 'expo-av';
 import api, { appendImageToFormData, resolveMediaUrl } from '../../src/services/api';
+import storage from '../../src/services/storage';
 import { FloatingHeartsBurst, PulseView } from '../../src/components/RomanticAnimations';
 import chatWS from '../../src/services/websocket';
 import { useAuth } from '../../src/context/AuthContext';
@@ -190,6 +191,22 @@ export default function ChatScreen() {
 
   const initialHistoryLoadedRef = useRef(false);
 
+  // Hydrate recent chat messages instantly from local cache
+  useEffect(() => {
+    (async () => {
+      try {
+        const cached = await storage.getItem('cached_chat_messages');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setMessages((prev) => (prev.length > 0 ? prev : parsed));
+            setLoading(false);
+          }
+        }
+      } catch {}
+    })();
+  }, []);
+
   const fetchMessages = useCallback(async () => {
     try {
       const res = await api.get('/chat/messages/');
@@ -261,6 +278,9 @@ export default function ChatScreen() {
         ) {
           return prev;
         }
+        try {
+          storage.setItem('cached_chat_messages', JSON.stringify(merged.slice(0, 40))).catch(() => {});
+        } catch {}
         return merged;
       });
       markAsRead();

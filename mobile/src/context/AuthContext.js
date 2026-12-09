@@ -163,6 +163,9 @@ export const AuthProvider = ({ children }) => {
       await storage.deleteItem('refresh_token');
       await storage.deleteItem('cached_user');
       await storage.deleteItem('cached_couple');
+      await storage.deleteItem('cached_dashboard');
+      await storage.deleteItem('cached_instants');
+      await storage.deleteItem('cached_chat_messages');
       chatWS.disconnect();
       setUser(null);
       setCouple(null);

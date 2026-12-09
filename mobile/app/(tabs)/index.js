@@ -19,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as ScreenCapture from 'expo-screen-capture';
 import { Video, ResizeMode } from 'expo-av';
 import api, { appendImageToFormData, resolveMediaUrl } from '../../src/services/api';
+import storage from '../../src/services/storage';
 import { downloadMediaFile } from '../../src/services/downloadMedia';
 import {
   AmbientFloatingParticles,
@@ -33,7 +34,7 @@ export default function HomeScreen() {
   const { user, couple } = useAuth();
   const [dashboard, setDashboard] = useState(null);
   const [instants, setInstants] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [loadingInvite, setLoadingInvite] = useState(false);
@@ -189,6 +190,7 @@ export default function HomeScreen() {
     try {
       const res = await api.get('/flames/instants/');
       setInstants(res.data);
+      storage.setItem('cached_instants', JSON.stringify(res.data)).catch(() => {});
     } catch {
       // Ignore if backend hasn't deployed /flames/instants/ yet
     }
@@ -525,12 +527,31 @@ export default function HomeScreen() {
     try {
       const res = await api.get('/couples/dashboard/');
       setDashboard(res.data);
+      storage.setItem('cached_dashboard', JSON.stringify(res.data)).catch(() => {});
     } catch (e) {
       console.warn('Dashboard fetch error:', e);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
+  }, []);
+
+  // Hydrate Home screen instantly from local cache (0ms startup even when Render is waking up)
+  useEffect(() => {
+    (async () => {
+      try {
+        const [cachedDash, cachedInst] = await Promise.all([
+          storage.getItem('cached_dashboard'),
+          storage.getItem('cached_instants'),
+        ]);
+        if (cachedDash) {
+          setDashboard((prev) => prev || JSON.parse(cachedDash));
+        }
+        if (cachedInst) {
+          setInstants((prev) => prev || JSON.parse(cachedInst));
+        }
+      } catch {}
+    })();
   }, []);
 
   useEffect(() => {
@@ -548,16 +569,12 @@ export default function HomeScreen() {
     fetchGallery();
   };
 
-  if (loading) {
-    return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={COLORS.primaryRose} />
-      </View>
-    );
-  }
-
-  const partner = dashboard?.partner;
-  const flame = dashboard?.flame;
+  const partner =
+    dashboard?.partner ||
+    couple?.partner ||
+    couple?.memberships?.find((m) => String(m.user?.id) !== String(user?.id))?.user ||
+    null;
+  const flame = dashboard?.flame || couple?.current_flame || null;
   const nextEvent = dashboard?.next_event;
   const computedFallbackDays = (() => {
     const startStr = dashboard?.couple?.relationship_start_date || couple?.relationship_start_date || couple?.created_at;
