@@ -67,10 +67,10 @@ class DailyInstantsView(views.APIView):
             ).order_by('-created_at')
             partner_sent_today = partner_today_qs.exists()
 
-            # Keep ALL unviewed Instants available across midnight until the partner views them
+            # Keep ALL unviewed Instants available across midnight until the partner views them (newest first)
             partner_unviewed_qs = DailyInstant.objects.filter(
                 couple=couple, sender=partner, viewed_by_partner=False
-            ).order_by('created_at')
+            ).order_by('-created_at')
             partner_unviewed_count = partner_unviewed_qs.count()
             partner_latest = partner_unviewed_qs.first() or partner_today_qs.first()
 
