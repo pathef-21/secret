@@ -59,21 +59,27 @@ class DailyInstantsView(views.APIView):
         ).order_by('-created_at').first()
 
         partner_latest = None
+        partner_sent_today = False
         partner_unviewed_count = 0
         if partner:
-            partner_qs = DailyInstant.objects.filter(
+            partner_today_qs = DailyInstant.objects.filter(
                 couple=couple, sender=partner, instant_date=today
             ).order_by('-created_at')
-            # Show the newest unviewed instant first, else the latest viewed instant
-            partner_latest = partner_qs.filter(viewed_by_partner=False).first() or partner_qs.first()
-            partner_unviewed_count = partner_qs.filter(viewed_by_partner=False).count()
+            partner_sent_today = partner_today_qs.exists()
+
+            # Keep ALL unviewed Instants available across midnight until the partner views them
+            partner_unviewed_qs = DailyInstant.objects.filter(
+                couple=couple, sender=partner, viewed_by_partner=False
+            ).order_by('created_at')
+            partner_unviewed_count = partner_unviewed_qs.count()
+            partner_latest = partner_unviewed_qs.first() or partner_today_qs.first()
 
         flame, _ = Flame.objects.get_or_create(couple=couple)
         flame.refresh_streak(today=today)
         return Response({
             'date': str(today),
             'my_sent_today': my_latest is not None,
-            'partner_sent_today': partner_latest is not None,
+            'partner_sent_today': partner_sent_today,
             'partner_unviewed_count': partner_unviewed_count,
             'my_instant': _serialize_instant_meta(my_latest, is_mine=True),
             'partner_instant': _serialize_instant_meta(partner_latest, is_mine=False),

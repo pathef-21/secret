@@ -145,3 +145,38 @@ class TestFlameStreakReset:
         assert msg['reply_to_details']['is_instant'] is True
         assert msg['reply_to_details']['sender_name'] == 'Fatou'
 
+    def test_unviewed_instant_persists_past_midnight_until_viewed(self):
+        day1 = date(2026, 5, 10)
+        day2 = day1 + timedelta(days=1)
+
+        # Jour 1 : user_b envoie un Instant avant minuit
+        instant = DailyInstant.objects.create(
+            couple=self.couple,
+            sender=self.user_b,
+            instant_date=day1,
+            media_type='image',
+            caption='Bonne nuit ❤️',
+            media_file='instants/night.jpg',
+        )
+
+        # Jour 2 (après 00h00) : user_a ne l'a pas encore lu -> l'Instant doit toujours être là et consultable !
+        with patch('apps.flames.models.get_current_dakar_date', return_value=day2), \
+             patch('apps.flames.views.get_current_dakar_date', return_value=day2):
+            self.client.force_authenticate(user=self.user_a)
+            res = self.client.get(reverse('daily_instants'))
+            assert res.status_code == status.HTTP_200_OK
+            assert res.data['partner_unviewed_count'] == 1
+            assert res.data['partner_sent_today'] is False
+            assert res.data['partner_instant'] is not None
+            assert res.data['partner_instant']['id'] == str(instant.id)
+            assert res.data['partner_instant']['can_view'] is True
+
+            # Une fois ouvert par user_a, il disparaît de la file non lue
+            view_res = self.client.post(reverse('view_daily_instant', kwargs={'instant_id': instant.id}))
+            assert view_res.status_code == status.HTTP_200_OK
+
+            res_after = self.client.get(reverse('daily_instants'))
+            assert res_after.status_code == status.HTTP_200_OK
+            assert res_after.data['partner_unviewed_count'] == 0
+            assert res_after.data['partner_instant'] is None
+
