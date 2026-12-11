@@ -19,10 +19,11 @@ import {
 } from '../services/appLock';
 import { COLORS } from '../theme/colors';
 
-const RELOCK_AFTER_MS = 20000; // Re-lock if app stays in background > 20s
+const RELOCK_AFTER_MS = 5000; // Re-lock if app stays in background > 5s
 
 export default function AppLockGate() {
   const { user, logout } = useAuth();
+  const userId = user?.id ? String(user.id) : null;
   const [locked, setLocked] = useState(false);
   const [checking, setChecking] = useState(true);
   const [passcode, setPasscode] = useState('');
@@ -31,13 +32,15 @@ export default function AppLockGate() {
   const [attempts, setAttempts] = useState(0);
   const backgroundAtRef = useRef(null);
   const enabledRef = useRef(false);
+  const initializedUserIdRef = useRef(null);
 
-  // Check initial lock state when user is logged in
+  // Check initial lock state ONLY when userId changes (never re-lock on background profile refresh!)
   useEffect(() => {
     let active = true;
     const init = async () => {
-      if (!user) {
+      if (!userId) {
         if (active) {
+          initializedUserIdRef.current = null;
           enabledRef.current = false;
           setLocked(false);
           setChecking(false);
@@ -47,7 +50,10 @@ export default function AppLockGate() {
       const enabled = await isAppLockEnabled();
       if (active) {
         enabledRef.current = enabled;
-        setLocked(enabled);
+        if (initializedUserIdRef.current !== userId) {
+          initializedUserIdRef.current = userId;
+          setLocked(enabled);
+        }
         setChecking(false);
       }
     };
@@ -71,17 +77,20 @@ export default function AppLockGate() {
       active = false;
       unsub();
     };
-  }, [user]);
+  }, [userId]);
 
-  // Auto-relock when returning from background (Web PWA + Native)
+  // Auto-relock when returning from background (Web PWA / iOS Safari + Native)
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
 
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const onVisChange = () => {
-        if (document.hidden) {
+    if (Platform.OS === 'web' && typeof document !== 'undefined' && typeof window !== 'undefined') {
+      const markHidden = () => {
+        if (!backgroundAtRef.current) {
           backgroundAtRef.current = Date.now();
-        } else if (enabledRef.current && backgroundAtRef.current) {
+        }
+      };
+      const checkRelock = () => {
+        if (enabledRef.current && backgroundAtRef.current) {
           const awayMs = Date.now() - backgroundAtRef.current;
           backgroundAtRef.current = null;
           if (awayMs >= RELOCK_AFTER_MS) {
@@ -91,8 +100,24 @@ export default function AppLockGate() {
           }
         }
       };
+      const onVisChange = () => {
+        if (document.hidden) {
+          markHidden();
+        } else {
+          checkRelock();
+        }
+      };
+      const onPageHide = () => markHidden();
+      const onPageShow = () => checkRelock();
+
       document.addEventListener('visibilitychange', onVisChange);
-      return () => document.removeEventListener('visibilitychange', onVisChange);
+      window.addEventListener('pagehide', onPageHide);
+      window.addEventListener('pageshow', onPageShow);
+      return () => {
+        document.removeEventListener('visibilitychange', onVisChange);
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onPageShow);
+      };
     }
 
     const sub = AppState.addEventListener('change', (nextState) => {
@@ -109,7 +134,7 @@ export default function AppLockGate() {
       }
     });
     return () => sub.remove();
-  }, [user]);
+  }, [userId]);
 
   const handleUnlock = async () => {
     setError('');
