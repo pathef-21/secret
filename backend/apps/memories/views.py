@@ -1,3 +1,4 @@
+from django.db.models import Prefetch
 from rest_framework import viewsets, permissions, status
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -12,7 +13,9 @@ class MemoryAlbumViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         couple = self.request.user.couple_membership.couple
-        return MemoryAlbum.objects.filter(couple=couple).prefetch_related('memories')
+        return MemoryAlbum.objects.filter(couple=couple).prefetch_related(
+            Prefetch('memories', queryset=Memory.objects.defer('file_data'))
+        )
 
     def perform_create(self, serializer):
         couple = self.request.user.couple_membership.couple
@@ -25,7 +28,12 @@ class MemoryViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         couple = self.request.user.couple_membership.couple
-        queryset = Memory.objects.filter(couple=couple).select_related('created_by', 'created_by__profile', 'album').prefetch_related('comments', 'comments__user')
+        queryset = (
+            Memory.objects.filter(couple=couple)
+            .defer('file_data', 'created_by__profile__avatar_data')
+            .select_related('created_by', 'created_by__profile', 'album')
+            .prefetch_related('comments', 'comments__user')
+        )
         album_id = self.request.query_params.get('album')
         if album_id:
             queryset = queryset.filter(album_id=album_id)

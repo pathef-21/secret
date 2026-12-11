@@ -16,18 +16,32 @@ class ConversationMessagesView(generics.ListAPIView):
     pagination_class = None  # Keep all couple messages visible without dropping after 20 items
 
     def get_queryset(self):
+        from django.db.models import Prefetch
         user = self.request.user
         couple = user.couple_membership.couple
         conversation, _ = Conversation.objects.get_or_create(couple=couple)
-        return Message.objects.filter(
-            conversation=conversation,
-            deleted_for_all=False
-        ).select_related(
-            'sender', 'sender__profile',
-            'reply_to', 'reply_to__sender', 'reply_to__sender__profile',
-            'reply_to_instant', 'reply_to_instant__sender', 'reply_to_instant__sender__profile'
-        ).prefetch_related('attachments', 'reactions', 'reactions__user', 'statuses')\
-         .order_by('-created_at')
+        return (
+            Message.objects.filter(
+                conversation=conversation,
+                deleted_for_all=False
+            )
+            .select_related(
+                'sender', 'sender__profile',
+                'reply_to', 'reply_to__sender', 'reply_to__sender__profile',
+                'reply_to_instant', 'reply_to_instant__sender', 'reply_to_instant__sender__profile'
+            )
+            .defer(
+                'sender__profile__avatar_data',
+                'reply_to__sender__profile__avatar_data',
+                'reply_to_instant__file_data',
+                'reply_to_instant__sender__profile__avatar_data',
+            )
+            .prefetch_related(
+                Prefetch('attachments', queryset=MessageAttachment.objects.defer('file_data')),
+                'reactions', 'reactions__user', 'statuses'
+            )
+            .order_by('-created_at')
+        )
 
 class SendMessageView(APIView):
     permission_classes = (permissions.IsAuthenticated, IsCoupleMember)

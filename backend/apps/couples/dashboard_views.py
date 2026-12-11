@@ -56,8 +56,16 @@ class HomeDashboardView(APIView):
             }
 
         # 3. Derniers messages & compteur non lus
+        from django.db.models import Prefetch
+        from apps.messaging.models import MessageAttachment
         conversation, _ = Conversation.objects.get_or_create(couple=couple)
-        recent_messages = Message.objects.filter(conversation=conversation, deleted_for_all=False).select_related('sender', 'sender__profile').order_by('-created_at')[:3]
+        recent_messages = (
+            Message.objects.filter(conversation=conversation, deleted_for_all=False)
+            .select_related('sender', 'sender__profile')
+            .defer('sender__profile__avatar_data')
+            .prefetch_related(Prefetch('attachments', queryset=MessageAttachment.objects.defer('file_data')))
+            .order_by('-created_at')[:3]
+        )
         recent_messages_data = MessageSerializer(recent_messages, many=True, context={'request': request}).data
         unread_messages_count = MessageReadStatus.objects.filter(
             message__conversation=conversation,
@@ -71,8 +79,13 @@ class HomeDashboardView(APIView):
         next_event = CalendarEvent.objects.filter(couple=couple, start_time__gte=now).order_by('start_time').first()
         next_event_data = CalendarEventSerializer(next_event).data if next_event else None
 
-        # 5. Derniers souvenirs
-        recent_memories = Memory.objects.filter(couple=couple).select_related('created_by').order_by('-memory_date', '-created_at')[:4]
+        # 5. Derniers souvenirs (sans charger les binaires file_data)
+        recent_memories = (
+            Memory.objects.filter(couple=couple)
+            .defer('file_data', 'created_by__profile__avatar_data')
+            .select_related('created_by', 'created_by__profile')
+            .order_by('-memory_date', '-created_at')[:4]
+        )
         recent_memories_data = MemorySerializer(recent_memories, many=True, context={'request': request}).data
 
         # 6. Lettres / Surprises en attente

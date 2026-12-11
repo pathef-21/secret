@@ -105,6 +105,7 @@ export default function HomeScreen() {
       const res = await api.get(`/memories/items/?album=${existing.id}`);
       const list = Array.isArray(res.data) ? res.data : (res.data?.results || []);
       setGalleryItems(list);
+      storage.setItem('cached_gallery', JSON.stringify(list.slice(0, 20))).catch(() => {});
     } catch {
       // Ignore silent errors
     }
@@ -540,15 +541,22 @@ export default function HomeScreen() {
   useEffect(() => {
     (async () => {
       try {
-        const [cachedDash, cachedInst] = await Promise.all([
+        const [cachedDash, cachedInst, cachedGal] = await Promise.all([
           storage.getItem('cached_dashboard'),
           storage.getItem('cached_instants'),
+          storage.getItem('cached_gallery'),
         ]);
         if (cachedDash) {
           setDashboard((prev) => prev || JSON.parse(cachedDash));
         }
         if (cachedInst) {
           setInstants((prev) => prev || JSON.parse(cachedInst));
+        }
+        if (cachedGal) {
+          const parsedGal = JSON.parse(cachedGal);
+          if (Array.isArray(parsedGal)) {
+            setGalleryItems((prev) => (prev.length > 0 ? prev : parsedGal));
+          }
         }
       } catch {}
     })();
@@ -1137,16 +1145,6 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {/* Raccourci vers Chat */}
-      <TouchableOpacity
-        style={styles.openChatButton}
-        onPress={() => router.push('/(tabs)/chat')}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="chatbubble-ellipses" size={20} color={COLORS.deepBlack} style={{ marginRight: 8 }} />
-        <Text style={styles.openChatButtonText}>Parler à mon Bae ❤️</Text>
-      </TouchableOpacity>
-      {/* Modal 1: Send Daily Instant (Photo or Video) */}
       {/* Modal 0: Fullscreen Home Gallery Photo & Video Carousel Viewer + Download */}
       <Modal visible={!!viewingGalleryItem} animationType="fade" transparent>
         <View
