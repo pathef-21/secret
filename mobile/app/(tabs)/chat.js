@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { Audio } from 'expo-av';
+import { Audio, Video, ResizeMode } from 'expo-av';
 import api, { appendImageToFormData, resolveMediaUrl } from '../../src/services/api';
 import storage from '../../src/services/storage';
 import { FloatingHeartsBurst, PulseView } from '../../src/components/RomanticAnimations';
@@ -1072,48 +1072,121 @@ export default function ChatScreen() {
           ]}
         >
           {/* WhatsApp-style Quoted Reply Preview (message or Instant) inside bubble */}
-          {item.reply_to_details && (
-            <View
-              style={{
-                backgroundColor: item.reply_to_details.is_instant
-                  ? (isMe ? 'rgba(23, 21, 28, 0.18)' : 'rgba(255, 140, 66, 0.16)')
-                  : (isMe ? 'rgba(23, 21, 28, 0.14)' : 'rgba(242, 167, 198, 0.12)'),
-                borderLeftWidth: 3,
-                borderLeftColor: item.reply_to_details.is_instant
-                  ? (isMe ? '#17151C' : '#FF8C42')
-                  : (isMe ? '#17151C' : COLORS.primaryRose),
-                borderRadius: 8,
-                paddingHorizontal: 9,
-                paddingVertical: 6,
-                marginBottom: 7,
-              }}
-            >
-              <Text
+          {item.reply_to_details && (() => {
+            const replyThumbUrl = item.reply_to_details.media_url
+              ? resolveMediaUrl(item.reply_to_details.media_url)
+              : null;
+            return (
+              <View
                 style={{
-                  fontSize: 11,
-                  fontWeight: '800',
-                  color: item.reply_to_details.is_instant
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  backgroundColor: item.reply_to_details.is_instant
+                    ? (isMe ? 'rgba(23, 21, 28, 0.18)' : 'rgba(255, 140, 66, 0.16)')
+                    : (isMe ? 'rgba(23, 21, 28, 0.14)' : 'rgba(242, 167, 198, 0.12)'),
+                  borderLeftWidth: 3,
+                  borderLeftColor: item.reply_to_details.is_instant
                     ? (isMe ? '#17151C' : '#FF8C42')
                     : (isMe ? '#17151C' : COLORS.primaryRose),
-                  marginBottom: 2,
+                  borderRadius: 8,
+                  paddingHorizontal: 9,
+                  paddingVertical: 6,
+                  marginBottom: 7,
                 }}
-                numberOfLines={1}
               >
-                {item.reply_to_details.is_instant
-                  ? `Réponse à l’Instant de ${item.reply_to_details.sender_name}`
-                  : item.reply_to_details.sender_name}
-              </Text>
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: isMe ? 'rgba(23, 21, 28, 0.78)' : COLORS.textSecondary,
-                }}
-                numberOfLines={2}
-              >
-                {item.reply_to_details.content}
-              </Text>
-            </View>
-          )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '800',
+                      color: item.reply_to_details.is_instant
+                        ? (isMe ? '#17151C' : '#FF8C42')
+                        : (isMe ? '#17151C' : COLORS.primaryRose),
+                      marginBottom: 2,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {item.reply_to_details.is_instant
+                      ? `Réponse à l’Instant de ${item.reply_to_details.sender_name}`
+                      : item.reply_to_details.sender_name}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: isMe ? 'rgba(23, 21, 28, 0.78)' : COLORS.textSecondary,
+                    }}
+                    numberOfLines={2}
+                  >
+                    {item.reply_to_details.content}
+                  </Text>
+                </View>
+
+                {!!replyThumbUrl && (
+                  <View
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 8,
+                      overflow: 'hidden',
+                      backgroundColor: 'rgba(0,0,0,0.28)',
+                      position: 'relative',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {item.reply_to_details.media_type === 'video' ? (
+                      <>
+                        {Platform.OS === 'web' ? (
+                          <video
+                            src={`${replyThumbUrl}#t=0.1`}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'cover',
+                              pointerEvents: 'none',
+                              display: 'block',
+                            }}
+                          />
+                        ) : (
+                          <Video
+                            source={{ uri: replyThumbUrl }}
+                            style={{ width: '100%', height: '100%' }}
+                            resizeMode={ResizeMode.COVER}
+                            shouldPlay={false}
+                            isMuted
+                          />
+                        )}
+                        <View
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            justifyContent: 'center',
+                            alignItems: 'center',
+                            backgroundColor: 'rgba(0,0,0,0.25)',
+                          }}
+                        >
+                          <Ionicons name="play-circle" size={20} color="#fff" />
+                        </View>
+                      </>
+                    ) : (
+                      <Image
+                        source={{ uri: replyThumbUrl }}
+                        style={{ width: '100%', height: '100%' }}
+                        resizeMode="cover"
+                      />
+                    )}
+                  </View>
+                )}
+              </View>
+            );
+          })()}
 
           {firstAtt && !isAudio && mediaUrl && (
             <Image source={{ uri: mediaUrl }} style={styles.attachedImage} />

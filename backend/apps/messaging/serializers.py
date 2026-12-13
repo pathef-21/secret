@@ -64,12 +64,21 @@ class MessageSerializer(serializers.ModelSerializer):
             preview = f"🔥 Instant ({media_label})"
             if inst.caption:
                 preview = f"{preview} : {inst.caption[:50]}"
+            media_url = inst.media_file.url if inst.media_file else ''
+            request = self.context.get('request')
+            if media_url and request and not media_url.startswith('http'):
+                media_url = request.build_absolute_uri(media_url)
+            if media_url:
+                sep = '&' if '?' in media_url else '?'
+                media_url = f"{media_url}{sep}v={inst.id}"
             return {
                 'id': str(inst.id),
                 'sender_name': sender_name,
                 'content': preview,
                 'message_type': 'instant',
                 'is_instant': True,
+                'media_type': inst.media_type,
+                'media_url': media_url,
             }
         return None
 

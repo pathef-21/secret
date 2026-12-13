@@ -144,6 +144,8 @@ class TestFlameStreakReset:
         assert msg['content'] == 'Trop mignon mon amour ❤️'
         assert msg['reply_to_details']['is_instant'] is True
         assert msg['reply_to_details']['sender_name'] == 'Fatou'
+        assert msg['reply_to_details']['media_type'] == 'image'
+        assert str(instant.id) in msg['reply_to_details']['media_url']
 
     def test_unviewed_instant_persists_past_midnight_until_viewed(self):
         day1 = date(2026, 5, 10)
