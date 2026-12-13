@@ -26,6 +26,7 @@ def _serialize_instant_meta(instant, is_mine):
         'caption': instant.caption,
         'sender_name': sender_name,
         'is_mine': is_mine,
+        'instant_date': str(instant.instant_date),
         'viewed_by_partner': instant.viewed_by_partner,
         'can_view': (not is_mine) and (not instant.viewed_by_partner),
         'viewed_at': instant.viewed_at.isoformat() if instant.viewed_at else None,

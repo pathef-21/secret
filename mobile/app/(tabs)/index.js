@@ -567,7 +567,21 @@ export default function HomeScreen() {
     fetchInstants();
     fetchGallery();
     const timer = setInterval(fetchInstants, 8000);
-    return () => clearInterval(timer);
+    let removeVisListener = null;
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const onVis = () => {
+        if (!document.hidden) {
+          fetchInstants();
+          fetchDashboardData();
+        }
+      };
+      document.addEventListener('visibilitychange', onVis);
+      removeVisListener = () => document.removeEventListener('visibilitychange', onVis);
+    }
+    return () => {
+      clearInterval(timer);
+      if (removeVisListener) removeVisListener();
+    };
   }, [fetchDashboardData, fetchInstants, fetchGallery]);
 
   const onRefresh = () => {
@@ -848,7 +862,10 @@ export default function HomeScreen() {
                   : instants?.partner_sent_today
                   ? COLORS.textMuted
                   : COLORS.surfaceBorder,
-                borderStyle: instants?.partner_sent_today ? 'solid' : 'dashed',
+                borderStyle:
+                  instants?.partner_instant?.can_view || instants?.partner_sent_today
+                    ? 'solid'
+                    : 'dashed',
                 justifyContent: 'center',
                 alignItems: 'center',
                 position: 'relative',
@@ -886,7 +903,11 @@ export default function HomeScreen() {
                     borderColor: COLORS.surface,
                   }}
                 >
-                  <Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>1× 🔥</Text>
+                  <Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>
+                    {instants?.partner_unviewed_count > 1
+                      ? `${instants.partner_unviewed_count}× 🔥`
+                      : '1× 🔥'}
+                  </Text>
                 </View>
               )}
             </View>
@@ -905,7 +926,11 @@ export default function HomeScreen() {
               {openingInstant
                 ? 'Ouverture...'
                 : instants?.partner_instant?.can_view
-                ? 'Appuyer pour voir !'
+                ? instants?.partner_instant?.instant_date &&
+                  instants?.date &&
+                  instants.partner_instant.instant_date < instants.date
+                  ? 'Non vu (hier) • Voir !'
+                  : 'Appuyer pour voir !'
                 : instants?.partner_sent_today
                 ? 'Déjà vu 👁️'
                 : 'En attente...'}
