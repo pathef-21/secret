@@ -617,7 +617,7 @@ export default function ChatScreen() {
     chatWS.connect();
     chatWS.sendReadReceipt();
 
-    const pollInterval = setInterval(fetchMessages, 3000);
+    const pollInterval = setInterval(fetchMessages, 8000);
 
     const removeListener = chatWS.addListener(async (data) => {
       if (data.type === 'new_message' && data.message) {

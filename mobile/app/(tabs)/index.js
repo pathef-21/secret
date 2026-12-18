@@ -566,7 +566,7 @@ export default function HomeScreen() {
     fetchDashboardData();
     fetchInstants();
     fetchGallery();
-    const timer = setInterval(fetchInstants, 8000);
+    const timer = setInterval(fetchInstants, 15000);
     let removeVisListener = null;
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       const onVis = () => {

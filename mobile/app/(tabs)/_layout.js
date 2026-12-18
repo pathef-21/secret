@@ -77,7 +77,7 @@ export default function TabLayout() {
     };
 
     checkUnread();
-    const interval = setInterval(checkUnread, 3500);
+    const interval = setInterval(checkUnread, 10000);
     return () => clearInterval(interval);
   }, [user, couple, pathname]);
 

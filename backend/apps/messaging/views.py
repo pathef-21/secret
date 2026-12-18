@@ -26,7 +26,7 @@ class ConversationMessagesView(generics.ListAPIView):
                 deleted_for_all=False
             )
             .select_related(
-                'sender', 'sender__profile',
+                'sender', 'sender__profile', 'sender__couple_membership',
                 'reply_to', 'reply_to__sender', 'reply_to__sender__profile',
                 'reply_to_instant', 'reply_to_instant__sender', 'reply_to_instant__sender__profile'
             )
@@ -38,7 +38,18 @@ class ConversationMessagesView(generics.ListAPIView):
             )
             .prefetch_related(
                 Prefetch('attachments', queryset=MessageAttachment.objects.defer('file_data')),
-                'reactions', 'reactions__user', 'statuses'
+                Prefetch(
+                    'reactions',
+                    queryset=MessageReaction.objects.select_related(
+                        'user', 'user__profile', 'user__couple_membership'
+                    ).defer('user__profile__avatar_data'),
+                ),
+                Prefetch(
+                    'statuses',
+                    queryset=MessageReadStatus.objects.select_related(
+                        'recipient', 'recipient__profile', 'recipient__couple_membership'
+                    ).defer('recipient__profile__avatar_data'),
+                ),
             )
             .order_by('-created_at')
         )
