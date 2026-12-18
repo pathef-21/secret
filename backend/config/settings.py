@@ -4,7 +4,6 @@ Django settings for Man Ak Bae ❤️ project.
 
 from pathlib import Path
 import os
-import warnings
 from datetime import timedelta
 import dotenv
 
@@ -13,28 +12,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 dotenv.load_dotenv(BASE_DIR.parent / '.env')
 dotenv.load_dotenv(BASE_DIR / '.env')
 
-DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 't')
+SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-man-ak-bae-heart-secret-key-development-key-12345')
 
-_DEV_SECRET_KEY = 'django-insecure-dev-only-key-never-use-in-production'
-SECRET_KEY = os.getenv('SECRET_KEY', '').strip()
-if not SECRET_KEY:
-    if not DEBUG:
-        warnings.warn(
-            'SECRET_KEY is not set while DEBUG is off: define SECRET_KEY in the environment '
-            '(a fixed development key is used, sessions and JWT are NOT secure).',
-            RuntimeWarning,
-            stacklevel=1,
-        )
-    SECRET_KEY = _DEV_SECRET_KEY
+DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 't')
 
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in os.getenv(
-        'ALLOWED_HOSTS',
-        'localhost,127.0.0.1,10.0.2.2,.onrender.com,.railway.app,.pages.dev,.vercel.app',
-    ).split(',')
-    if host.strip()
-]
+ALLOWED_HOSTS = [host.strip() for host in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,10.0.2.2,*').split(',') if host.strip()]
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 USE_X_FORWARDED_HOST = True
@@ -248,14 +230,6 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
-    'DEFAULT_THROTTLE_CLASSES': (
-        'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle',
-    ),
-    'DEFAULT_THROTTLE_RATES': {
-        'anon': os.getenv('THROTTLE_ANON', '60/min'),
-        'user': os.getenv('THROTTLE_USER', '600/min'),
-    },
     'DEFAULT_FILTER_BACKENDS': (
         'django_filters.rest_framework.DjangoFilterBackend',
         'rest_framework.filters.SearchFilter',
@@ -268,7 +242,7 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=int(os.getenv('JWT_ACCESS_TOKEN_LIFETIME_MINUTES', '10080'))),  # 7 days
     'REFRESH_TOKEN_LIFETIME': timedelta(days=int(os.getenv('JWT_REFRESH_TOKEN_LIFETIME_DAYS', '90'))),  # 90 days
     'ROTATE_REFRESH_TOKENS': True,
-    'BLACKLIST_AFTER_ROTATION': True,
+    'BLACKLIST_AFTER_ROTATION': False,
     'UPDATE_LAST_LOGIN': True,
     'ALGORITHM': 'HS256',
     'SIGNING_KEY': SECRET_KEY,
@@ -288,13 +262,5 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r'^https://.*\.pages\.dev$',
 ]
 CORS_ALLOW_CREDENTIALS = True
-
-# Production hardening (only when DEBUG is off)
-if not DEBUG:
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
-    SECURE_CONTENT_TYPE_NOSNIFF = True
-    SECURE_REFERRER_POLICY = 'same-origin'
-    X_FRAME_OPTIONS = 'DENY'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

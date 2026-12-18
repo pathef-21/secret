@@ -540,10 +540,6 @@
     renderUsers();
   }
 
-  function esc(v) {
-    return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  }
-
   function renderUsers() {
     const q = (document.getElementById('user-search').value || '').toLowerCase();
     let list = allUsers.filter(u => {
@@ -574,12 +570,12 @@
       return `
         <tr>
           <td>
-            <strong>${esc(u.first_name)}</strong> ${u.is_staff ? '<span class="badge-couple">ADMIN</span>' : ''}
-            ${u.nickname ? `<div style="font-size:11.5px; color:var(--muted);">${esc(u.nickname)}</div>` : ''}
+            <strong>${u.first_name}</strong> ${u.is_staff ? '<span class="badge-couple">ADMIN</span>' : ''}
+            ${u.nickname ? `<div style="font-size:11.5px; color:var(--muted);">${u.nickname}</div>` : ''}
           </td>
-          <td style="color:var(--muted);">${esc(u.email)}</td>
+          <td style="color:var(--muted);">${u.email}</td>
           <td>${statusBadge}</td>
-          <td>${u.couple_name ? `<span class="badge-couple">❤️ ${esc(u.couple_name)}</span>` : '<span style="color:var(--muted);">Célibataire / En attente</span>'}</td>
+          <td>${u.couple_name ? `<span class="badge-couple">❤️ ${u.couple_name}</span>` : '<span style="color:var(--muted);">Célibataire / En attente</span>'}</td>
           <td style="color:var(--muted);">${joined}</td>
         </tr>
       `;
@@ -596,8 +592,8 @@
       const dt = new Date(c.created_at).toLocaleDateString('fr-FR');
       return `
         <tr>
-          <td><strong>${esc(c.name)}</strong></td>
-          <td>${c.members.map(esc).join(' ❤️ ') || '—'}</td>
+          <td><strong>${c.name}</strong></td>
+          <td>${c.members.join(' ❤️ ') || '—'}</td>
           <td><span class="badge-couple">${c.members_count} / 2</span></td>
           <td><span class="badge-flame">❤️‍🔥 ${c.current_streak} (max ${c.longest_streak})</span></td>
           <td style="color:var(--muted);">${dt}</td>

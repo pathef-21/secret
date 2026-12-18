@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import api from '../../src/services/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { initNotifications, showLocalNotification } from '../../src/services/notifications';
-import { COLORS, glow } from '../../src/theme/colors';
+import { COLORS } from '../../src/theme/colors';
 
 export default function TabLayout() {
   const { user, couple } = useAuth();
@@ -85,25 +85,19 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        animation: 'fade',
-        tabBarHideOnKeyboard: true,
         tabBarStyle: {
-          backgroundColor: COLORS.glassBackground,
-          borderTopColor: COLORS.glassBorder,
+          backgroundColor: COLORS.surface,
+          borderTopColor: COLORS.surfaceBorder,
           borderTopWidth: 1,
-          borderTopLeftRadius: 24,
-          borderTopRightRadius: 24,
-          height: 72,
+          height: 70,
           paddingBottom: 12,
           paddingTop: 8,
-          ...glow(COLORS.violet, 18, 0.35),
         },
         tabBarActiveTintColor: COLORS.primaryRose,
         tabBarInactiveTintColor: COLORS.textMuted,
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '700',
-          letterSpacing: 0.3,
+          fontWeight: '600',
         },
       }}
     >

@@ -115,19 +115,16 @@ class TestManAkBaeCore:
             'content': 'Bonjour ma vie ! ❤️🔥'
         })
         assert reply_res.status_code == status.HTTP_201_CREATED
-        # Messages alone no longer validate the flame: both partners must send an Instant.
-        assert reply_res.data['flame_info']['increased'] is False
-        assert reply_res.data['flame_info']['current_streak'] == 0
+        # Now both participated today! Flame increases!
+        assert reply_res.data['flame_info']['increased'] is True
+        assert reply_res.data['flame_info']['current_streak'] == 1
 
-        flame = Flame.objects.get(couple__memberships__user=self.user_a)
-        assert flame.record_instant(self.user_a) == (False, 0)
-        increased, streak = flame.record_instant(self.user_b)
-        assert increased is True
-        assert streak == 1
-
+        # Check Flame detail endpoint
         flame_res = self.client.get(reverse('flame_detail'))
         assert flame_res.status_code == status.HTTP_200_OK
         assert flame_res.data['current_streak'] == 1
+        assert flame_res.data['today_status']['user_participated'] is True
+        assert flame_res.data['today_status']['partner_participated'] is True
 
     def test_love_letters_lock_mechanism(self):
         # Setup couple
