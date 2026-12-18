@@ -11,7 +11,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         email = os.getenv('ADMIN_EMAIL', 'admin@manakbae.com').strip().lower()
         username = os.getenv('ADMIN_USERNAME', 'admin_manakbae').strip()
-        password = os.getenv('ADMIN_PASSWORD', 'dybala0101')
+        password = os.getenv('ADMIN_PASSWORD', '')
 
         user = User.objects.filter(email=email).first()
         if user:
@@ -20,6 +20,10 @@ class Command(BaseCommand):
                 user.is_superuser = True
                 user.save(update_fields=['is_staff', 'is_superuser'])
             self.stdout.write(self.style.SUCCESS(f'Compte admin déjà présent : {email}'))
+            return
+
+        if not password:
+            self.stdout.write(self.style.WARNING('ADMIN_PASSWORD non défini : création du compte admin ignorée.'))
             return
 
         user = User.objects.create_superuser(

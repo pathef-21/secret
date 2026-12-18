@@ -5,6 +5,7 @@ import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import AppLockGate from '../src/components/AppLockGate';
+import AuroraOverlay from '../src/components/AuroraOverlay';
 import { COLORS } from '../src/theme/colors';
 
 function RootLayoutNav() {
@@ -24,7 +25,7 @@ function RootLayoutNav() {
       }
     } else if (!couple) {
       // User has no couple space -> redirect to setup/join
-      if (segments[1] !== 'couple-setup') {
+      if (segments[0] !== '(auth)' || segments[1] !== 'couple-setup') {
         router.replace('/(auth)/couple-setup');
       }
     } else {
@@ -76,6 +77,7 @@ function RootLayoutNav() {
           }}
         />
       </Stack>
+      <AuroraOverlay />
       <AppLockGate />
     </>
   );

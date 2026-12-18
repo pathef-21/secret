@@ -1,9 +1,16 @@
 import json
+import logging
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
 from django.utils import timezone
 from .models import Conversation, Message, MessageReadStatus
 from apps.flames.models import Flame
+
+logger = logging.getLogger(__name__)
+
+MAX_MESSAGE_LENGTH = 4000
+ALLOWED_MESSAGE_TYPES = {'text', 'heart'}
+ALLOWED_CALL_SIGNALS = {'offer', 'answer', 'ice', 'hangup', 'reject'}
 
 class ChatConsumer(AsyncWebsocketConsumer):
     async def connect(self):
@@ -65,11 +72,15 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def receive(self, text_data):
         try:
             data = json.loads(text_data)
+            if not isinstance(data, dict):
+                return
             action = data.get('action')
 
             if action == 'send_message':
-                content = data.get('content', '').strip()
+                content = str(data.get('content') or '').strip()[:MAX_MESSAGE_LENGTH]
                 message_type = data.get('message_type', 'text')
+                if message_type not in ALLOWED_MESSAGE_TYPES:
+                    message_type = 'text'
                 reply_to_id = data.get('reply_to')
 
                 if content or message_type == 'heart':
@@ -83,7 +94,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     )
 
             elif action == 'typing':
-                is_typing = data.get('is_typing', False)
+                is_typing = bool(data.get('is_typing', False))
                 await self.channel_layer.group_send(
                     self.room_group_name,
                     {
@@ -104,6 +115,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 )
 
             elif action == 'call_signal':
+                signal_type = data.get('signal_type')
+                if signal_type not in ALLOWED_CALL_SIGNALS:
+                    return
                 await self.channel_layer.group_send(
                     self.room_group_name,
                     {
@@ -114,13 +128,16 @@ class ChatConsumer(AsyncWebsocketConsumer):
                             if hasattr(self.user, 'profile') and self.user.profile.nickname
                             else (self.user.first_name or self.user.username)
                         ),
-                        'signal_type': data.get('signal_type'),
-                        'payload': data.get('payload') or {},
+                        'signal_type': signal_type,
+                        'payload': data.get('payload') if isinstance(data.get('payload'), dict) else {},
                     }
                 )
 
-        except Exception as e:
-            await self.send(text_data=json.dumps({'error': str(e)}))
+        except json.JSONDecodeError:
+            await self.send(text_data=json.dumps({'error': 'Message invalide.'}))
+        except Exception:
+            logger.exception('ChatConsumer.receive failed')
+            await self.send(text_data=json.dumps({'error': 'Erreur serveur.'}))
 
     # Event handlers dispatched from group_send
     async def chat_message(self, event):
