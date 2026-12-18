@@ -30,6 +30,9 @@ class GameSessionSerializer(serializers.ModelSerializer):
         )
 
     def get_answers(self, obj):
+        prefetched = getattr(obj, 'recent_answers', None)
+        if prefetched is not None:
+            return GameAnswerSerializer(prefetched, many=True).data
         cutoff = timezone.now() - timedelta(hours=24)
         recent = obj.answers.filter(created_at__gte=cutoff).select_related('user', 'user__profile', 'question')
         return GameAnswerSerializer(recent, many=True).data

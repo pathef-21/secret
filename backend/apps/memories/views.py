@@ -31,8 +31,15 @@ class MemoryViewSet(viewsets.ModelViewSet):
         queryset = (
             Memory.objects.filter(couple=couple)
             .defer('file_data', 'created_by__profile__avatar_data')
-            .select_related('created_by', 'created_by__profile', 'album')
-            .prefetch_related('comments', 'comments__user')
+            .select_related('created_by', 'created_by__profile', 'created_by__couple_membership', 'album')
+            .prefetch_related(
+                Prefetch(
+                    'comments',
+                    queryset=MemoryComment.objects.select_related(
+                        'user', 'user__profile', 'user__couple_membership'
+                    ).defer('user__profile__avatar_data'),
+                )
+            )
         )
         album_id = self.request.query_params.get('album')
         if album_id:
@@ -64,7 +71,9 @@ class MemoryCommentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         couple = self.request.user.couple_membership.couple
-        return MemoryComment.objects.filter(memory__couple=couple).select_related('user', 'user__profile')
+        return MemoryComment.objects.filter(memory__couple=couple).select_related(
+            'user', 'user__profile', 'user__couple_membership'
+        ).defer('user__profile__avatar_data')
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)

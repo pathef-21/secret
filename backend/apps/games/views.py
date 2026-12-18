@@ -1,6 +1,7 @@
 import random
 import uuid
 from datetime import timedelta
+from django.db.models import Prefetch
 from django.utils import timezone
 from rest_framework import views, status, permissions
 from rest_framework.response import Response
@@ -162,7 +163,20 @@ class ActiveSessionsView(views.APIView):
 
     def get(self, request):
         couple = request.user.couple_membership.couple
-        sessions = GameSession.objects.filter(couple=couple).order_by('-created_at')[:10]
+        cutoff = timezone.now() - timedelta(hours=24)
+        sessions = (
+            GameSession.objects.filter(couple=couple)
+            .prefetch_related(
+                Prefetch(
+                    'answers',
+                    queryset=GameAnswer.objects.filter(created_at__gte=cutoff)
+                    .select_related('user', 'user__profile', 'user__couple_membership', 'question')
+                    .defer('user__profile__avatar_data'),
+                    to_attr='recent_answers',
+                )
+            )
+            .order_by('-created_at')[:10]
+        )
         return Response(GameSessionSerializer(sessions, many=True).data)
 
     def post(self, request):

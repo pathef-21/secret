@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -86,8 +87,12 @@ export default function MemoriesScreen() {
           m.location !== PERSONAL_GALLERY_TAG &&
           (!personalAlbumId || String(m.album) !== personalAlbumId)
       );
+      const visibleAlbums = allAlbums.filter((a) => a.title !== PERSONAL_GALLERY_TAG);
       setMemories(onlyMemories);
-      setAlbums(allAlbums.filter((a) => a.title !== PERSONAL_GALLERY_TAG));
+      setAlbums(visibleAlbums);
+      AsyncStorage
+        .setItem('memories_cache_v1', JSON.stringify({ memories: onlyMemories, albums: visibleAlbums }))
+        .catch(() => {});
     } catch (e) {
       console.warn('Failed to load memories:', e);
     } finally {
@@ -96,6 +101,19 @@ export default function MemoriesScreen() {
   }, []);
 
   useEffect(() => {
+    // Affiche tout de suite la dernière version connue, puis rafraîchit en arrière-plan.
+    AsyncStorage
+      .getItem('memories_cache_v1')
+      .then((raw) => {
+        if (!raw) return;
+        const cached = JSON.parse(raw);
+        if (Array.isArray(cached.memories)) {
+          setMemories(cached.memories);
+          setAlbums(Array.isArray(cached.albums) ? cached.albums : []);
+          setLoading(false);
+        }
+      })
+      .catch(() => {});
     fetchMemories();
   }, [fetchMemories]);
 

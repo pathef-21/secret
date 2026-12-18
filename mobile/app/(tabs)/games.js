@@ -31,12 +31,88 @@ const GAME_EMOJI = {
   spicy_couples: '🌶️',
 };
 
+// Liste affichée instantanément ; le serveur la remplace dès qu'il répond.
+const STATIC_GAMES = [
+  {
+    "id": "truth_or_dare",
+    "title": "Action ou Vérité",
+    "description": "Choisissez Action ou Vérité : des dizaines de révélations et de gages tendres, fun ou coquins.",
+    "icon": "flame-outline"
+  },
+  {
+    "id": "spicy_couples",
+    "title": "Mode Pimenté 🔥",
+    "description": "Questions passionnées et défis complices pour faire monter la température à deux.",
+    "icon": "bonfire-outline"
+  },
+  {
+    "id": "most_likely_to",
+    "title": "Qui de nous deux ?",
+    "description": "Désignez en même temps celui ou celle qui correspond le plus à la situation !",
+    "icon": "people-outline"
+  },
+  {
+    "id": "never_have_i_ever",
+    "title": "Je n’ai jamais",
+    "description": "Découvrez vos petits secrets, expériences cachées et anecdotes inavouées.",
+    "icon": "hand-left-outline"
+  },
+  {
+    "id": "would_you_rather",
+    "title": "Tu préfères quoi ?",
+    "description": "Des dilemmes amoureux impossibles et amusants à trancher ensemble.",
+    "icon": "options-outline"
+  },
+  {
+    "id": "this_or_that",
+    "title": "Ceci ou Cela (Rapide)",
+    "description": "Enchaînez des choix express pour comparer vos goûts en amour et au quotidien.",
+    "icon": "flash-outline"
+  },
+  {
+    "id": "couple_quiz",
+    "title": "Quiz de Couple",
+    "description": "Testez votre complicité sur vos habitudes, souvenirs et préférences.",
+    "icon": "help-circle-outline"
+  },
+  {
+    "id": "who_knows_better",
+    "title": "Qui connaît mieux l’autre ?",
+    "description": "Découvrez qui retient le plus de détails sur la vie et les goûts de son Bae.",
+    "icon": "heart-circle-outline"
+  },
+  {
+    "id": "deep_questions",
+    "title": "Questions profondes",
+    "description": "Pour mieux se comprendre, parler d’avenir et renforcer votre connexion émotionnelle.",
+    "icon": "chatbubbles-outline"
+  },
+  {
+    "id": "romantic_challenges",
+    "title": "Défis Romantiques",
+    "description": "Des missions douces et passionnées à réaliser en direct ou dans la semaine.",
+    "icon": "sparkles-outline"
+  },
+  {
+    "id": "complete_sentence",
+    "title": "Complète ma phrase",
+    "description": "Terminez la phrase spontanément pour voir si vous êtes sur la même longueur d’onde.",
+    "icon": "create-outline"
+  },
+  {
+    "id": "guess_my_answer",
+    "title": "Devine ma réponse",
+    "description": "Répondez secrètement puis devinez ce que votre moitié a répondu !",
+    "icon": "eye-outline"
+  }
+];
+
 export default function GamesScreen() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('games'); // 'games' | 'answers'
-  const [gamesList, setGamesList] = useState([]);
+  const [gamesList, setGamesList] = useState(STATIC_GAMES);
   const [sessions, setSessions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [selectedGame, setSelectedGame] = useState(null);
   const [currentQuestion, setCurrentQuestion] = useState(null);
   const [fetchingQuestion, setFetchingQuestion] = useState(false);
@@ -51,14 +127,14 @@ export default function GamesScreen() {
     try {
       const res = await api.get('/games/sessions/');
       setSessions(Array.isArray(res.data) ? res.data : []);
-    } catch {}
+    } catch { }
   }, []);
 
   const fetchGames = useCallback(async () => {
     try {
       const res = await api.get('/games/list/');
-      setGamesList(Array.isArray(res.data) ? res.data : []);
-    } catch {} finally {
+      if (Array.isArray(res.data) && res.data.length) setGamesList(res.data);
+    } catch { } finally {
       setLoading(false);
     }
   }, []);
