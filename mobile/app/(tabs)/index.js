@@ -28,8 +28,7 @@ import {
   PulseView,
 } from '../../src/components/RomanticAnimations';
 import { useAuth } from '../../src/context/AuthContext';
-import { GlassCard, CountUp, PressableScale } from '../../src/components/Fx';
-import { COLORS, glow } from '../../src/theme/colors';
+import { COLORS } from '../../src/theme/colors';
 
 export default function HomeScreen() {
   const { user, couple } = useAuth();
@@ -627,9 +626,9 @@ export default function HomeScreen() {
           <Text style={styles.greetingText}>Man Ak Bae ❤️</Text>
           <Text style={styles.coupleTitle}>{dashboard?.couple?.name || 'Notre bulle d’amour'}</Text>
         </View>
-        <PressableScale style={[styles.profileButton, glow(COLORS.violet, 14, 0.5)]} onPress={() => router.push('/profile')}>
+        <TouchableOpacity style={styles.profileButton} onPress={() => router.push('/profile')}>
           <Ionicons name="settings-outline" size={22} color={COLORS.primaryRose} />
-        </PressableScale>
+        </TouchableOpacity>
       </View>
 
       {/* Unread Messages Alert Banner */}
@@ -707,7 +706,7 @@ export default function HomeScreen() {
 
       {/* Love Match Header (Les deux amoureux & Jours ensemble — en haut) */}
       <FadeSlideIn delay={60}>
-      <GlassCard tint={COLORS.primaryRose} innerStyle={styles.loveMatchInner}>
+      <View style={styles.loveMatchCard}>
         <View style={styles.partnerColumn}>
           <View style={styles.avatarWrapper}>
             {user?.profile?.avatar ? (
@@ -728,10 +727,9 @@ export default function HomeScreen() {
           <PulseView active mode="heartbeat">
             <Text style={styles.heartPulse}>❤️</Text>
           </PulseView>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
-            <CountUp value={relationshipDays} style={styles.relationshipDaysText} />
-            <Text style={styles.relationshipUnit}>{relationshipDays > 1 ? 'jours' : 'jour'}</Text>
-          </View>
+          <Text style={styles.relationshipDaysText}>
+            {relationshipDays} {relationshipDays > 1 ? 'jours' : 'jour'}
+          </Text>
           <Text style={styles.togetherLabel}>ensemble</Text>
         </TouchableOpacity>
 
@@ -749,7 +747,7 @@ export default function HomeScreen() {
             {partner?.profile?.nickname || partner?.first_name || 'Bae'}
           </Text>
         </View>
-      </GlassCard>
+      </View>
       </FadeSlideIn>
 
       {/* Instagram-style Daily Instants (Vue unique 1x — critère Flamme) */}
@@ -944,7 +942,7 @@ export default function HomeScreen() {
 
       {/* Flammes Streaks Section */}
       <FadeSlideIn delay={240}>
-      <GlassCard tint={COLORS.flameOrange} innerStyle={styles.flameInner}>
+      <View style={styles.flameCard}>
         <View style={styles.flameRow}>
           <PulseView active mode="breath">
             <View style={styles.flameIconBox}>
@@ -963,7 +961,7 @@ export default function HomeScreen() {
             </Text>
           </View>
         </View>
-      </GlassCard>
+      </View>
       </FadeSlideIn>
 
       {/* Notre Galerie (photos à jour sur l'accueil) */}
@@ -1738,20 +1736,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.surfaceBorder,
   },
-  loveMatchInner: {
+  loveMatchCard: {
     flexDirection: 'row',
-    paddingVertical: 26,
+    backgroundColor: COLORS.surface,
+    borderRadius: 24,
+    paddingVertical: 24,
     paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  flameInner: {
-    padding: 16,
-  },
-  relationshipUnit: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.primaryRose,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceBorder,
+    marginBottom: 16,
   },
   partnerColumn: {
     alignItems: 'center',
@@ -1765,7 +1760,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.primaryRose,
     overflow: 'hidden',
     marginBottom: 8,
-    ...glow(COLORS.primaryRose, 16, 0.6),
   },
   avatar: {
     width: '100%',
@@ -1794,11 +1788,9 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   relationshipDaysText: {
-    fontSize: 30,
-    fontWeight: '900',
+    fontSize: 18,
+    fontWeight: '800',
     color: COLORS.primaryRose,
-    textShadowColor: 'rgba(255,156,200,0.7)',
-    textShadowRadius: 14,
   },
   togetherLabel: {
     fontSize: 11,

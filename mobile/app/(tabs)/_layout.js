@@ -1,31 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, View, Text, Animated } from 'react-native';
+import { Platform, View, Text } from 'react-native';
 import { Tabs, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import api from '../../src/services/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { initNotifications, showLocalNotification } from '../../src/services/notifications';
 import { COLORS, glow } from '../../src/theme/colors';
-
-function TabIcon({ name, focusedName, focused, color, size }) {
-  const scale = useRef(new Animated.Value(focused ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.spring(scale, { toValue: focused ? 1 : 0, speed: 14, bounciness: 14, useNativeDriver: Platform.OS !== 'web' }).start();
-  }, [focused, scale]);
-  const lift = scale.interpolate({ inputRange: [0, 1], outputRange: [0, -3] });
-  const grow = scale.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
-  return (
-    <Animated.View style={{ alignItems: 'center', transform: [{ translateY: lift }, { scale: grow }] }}>
-      <Ionicons
-        name={focused ? focusedName : name}
-        size={size}
-        color={color}
-        style={focused ? { textShadowColor: COLORS.primaryRose, textShadowRadius: 12 } : undefined}
-      />
-      <Animated.View style={{ opacity: scale, width: 5, height: 5, borderRadius: 3, marginTop: 3, backgroundColor: COLORS.neonCyan }} />
-    </Animated.View>
-  );
-}
 
 export default function TabLayout() {
   const { user, couple } = useAuth();
@@ -132,7 +112,7 @@ export default function TabLayout() {
         options={{
           title: 'Accueil',
           tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon name="heart-outline" focusedName="heart" focused={focused} color={color} size={size} />
+            <Ionicons name={focused ? 'heart' : 'heart-outline'} size={size} color={color} />
           ),
         }}
       />
@@ -142,7 +122,7 @@ export default function TabLayout() {
           title: 'Chat',
           tabBarIcon: ({ color, size, focused }) => (
             <View style={{ position: 'relative' }}>
-              <TabIcon name="chatbubbles-outline" focusedName="chatbubbles" focused={focused} color={color} size={size} />
+              <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={size} color={color} />
               {unreadCount > 0 && (
                 <View
                   style={{
@@ -174,7 +154,7 @@ export default function TabLayout() {
         options={{
           title: 'Jeux',
           tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon name="sparkles-outline" focusedName="sparkles" focused={focused} color={color} size={size} />
+            <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={size} color={color} />
           ),
         }}
       />
@@ -183,7 +163,7 @@ export default function TabLayout() {
         options={{
           title: 'Souvenirs',
           tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon name="images-outline" focusedName="images" focused={focused} color={color} size={size} />
+            <Ionicons name={focused ? 'images' : 'images-outline'} size={size} color={color} />
           ),
         }}
       />
@@ -192,7 +172,7 @@ export default function TabLayout() {
         options={{
           title: 'Agenda',
           tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon name="calendar-outline" focusedName="calendar" focused={focused} color={color} size={size} />
+            <Ionicons name={focused ? 'calendar' : 'calendar-outline'} size={size} color={color} />
           ),
         }}
       />

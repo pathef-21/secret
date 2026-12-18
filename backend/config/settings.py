@@ -15,8 +15,7 @@ dotenv.load_dotenv(BASE_DIR / '.env')
 
 DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 't')
 
-# Legacy fallback kept so existing JWT sessions stay valid until SECRET_KEY is set in the environment.
-_DEV_SECRET_KEY = 'django-insecure-man-ak-bae-heart-secret-key-development-key-12345'
+_DEV_SECRET_KEY = 'django-insecure-dev-only-key-never-use-in-production'
 SECRET_KEY = os.getenv('SECRET_KEY', '').strip()
 if not SECRET_KEY:
     if not DEBUG:
@@ -255,7 +254,7 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_THROTTLE_RATES': {
         'anon': os.getenv('THROTTLE_ANON', '60/min'),
-        'user': os.getenv('THROTTLE_USER', '6000/min'),
+        'user': os.getenv('THROTTLE_USER', '600/min'),
     },
     'DEFAULT_FILTER_BACKENDS': (
         'django_filters.rest_framework.DjangoFilterBackend',
