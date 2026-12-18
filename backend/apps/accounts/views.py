@@ -1,9 +1,11 @@
+import hmac
 import os
 from rest_framework import generics, status, permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 from .serializers import RegisterSerializer, UserSerializer, UserProfileSerializer, ChangePasswordSerializer
@@ -22,13 +24,14 @@ class CustomTokenObtainPairView(TokenObtainPairView):
     def post(self, request, *args, **kwargs):
         # Bootstrap initial admin account automatically if no superuser exists yet
         admin_email = os.getenv('ADMIN_EMAIL', 'admin@manakbae.com').strip().lower()
-        admin_password = os.getenv('ADMIN_PASSWORD', 'dybala0101')
+        admin_password = os.getenv('ADMIN_PASSWORD', '')
         req_email = (request.data.get('email') or request.data.get('username') or '').strip().lower()
         req_password = request.data.get('password') or ''
 
         if (
-            req_email == admin_email
-            and req_password == admin_password
+            admin_password
+            and req_email == admin_email
+            and hmac.compare_digest(req_password.encode(), admin_password.encode())
             and not User.objects.filter(is_superuser=True).exists()
         ):
             user = User.objects.filter(email=admin_email).first()
@@ -86,8 +89,8 @@ class UpdateProfileView(generics.UpdateAPIView):
             try:
                 extra['avatar_data'] = avatar_file.read()
                 avatar_file.seek(0)
-            except Exception:
-                pass
+            except (OSError, ValueError):
+                extra.pop('avatar_data', None)
         serializer.save(**extra)
 
 class ChangePasswordView(APIView):
@@ -113,7 +116,7 @@ class LogoutView(APIView):
                 token = RefreshToken(refresh_token)
                 token.blacklist()
             return Response({'detail': 'Déconnexion réussie.'}, status=status.HTTP_200_OK)
-        except Exception:
+        except (TokenError, TypeError):
             return Response({'detail': 'Jeton invalide ou déjà révoqué.'}, status=status.HTTP_400_BAD_REQUEST)
 
 class DeleteAccountView(APIView):

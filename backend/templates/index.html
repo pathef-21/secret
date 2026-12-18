@@ -776,6 +776,10 @@
 
 <script>
   const API_BASE = '/api';
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  }
+
   let accessToken = localStorage.getItem('mab_access') || null;
   let currentUser = null;
   let currentCouple = null;
@@ -998,7 +1002,7 @@
 
       if (d.next_event) {
         const dt = new Date(d.next_event.start_time).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-        document.getElementById('home-next-event').innerHTML = `<strong style="color:var(--off-white)">${d.next_event.title}</strong> — ${dt}`;
+        document.getElementById('home-next-event').innerHTML = `<strong style="color:var(--off-white)">${esc(d.next_event.title)}</strong> — ${dt}`;
       }
     } catch (e) {
       console.warn(e);
@@ -1070,7 +1074,7 @@
         const time = new Date(m.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
         return `
           <div class="msg-bubble ${mine ? 'msg-mine' : 'msg-theirs'}">
-            <div>${m.content || (m.message_type === 'heart' ? '❤️' : '')}</div>
+            <div>${esc(m.content) || (m.message_type === 'heart' ? '❤️' : '')}</div>
             <span class="msg-time">${time}</span>
           </div>
         `;
@@ -1156,10 +1160,10 @@
       const games = await apiFetch('/games/list/');
       const container = document.getElementById('games-list-container');
       container.innerHTML = games.map(g => `
-        <div class="card" style="display:flex; align-items:center; justify-content:space-between; cursor:pointer;" onclick="playGame('${g.id}', '${g.title.replace(/'/g, "\\'")}')">
+        <div class="card" style="display:flex; align-items:center; justify-content:space-between; cursor:pointer;" onclick="playGame('${esc(g.id)}', '${esc(String(g.title).replace(/\\/g, '\\\\').replace(/'/g, "\\'"))}')">
           <div style="padding-right: 12px;">
-            <div style="font-weight:700; font-size:15px; color:var(--primary-rose); margin-bottom:4px;">${g.title}</div>
-            <div style="font-size:12px; color:var(--text-secondary);">${g.description}</div>
+            <div style="font-weight:700; font-size:15px; color:var(--primary-rose); margin-bottom:4px;">${esc(g.title)}</div>
+            <div style="font-size:12px; color:var(--text-secondary);">${esc(g.description)}</div>
           </div>
           <div class="shortcut-icon"><ion-icon name="${g.icon || 'sparkles-outline'}"></ion-icon></div>
         </div>
@@ -1173,7 +1177,7 @@
     activeGameState.category = category;
 
     openModal(`
-      <h3 style="color:var(--primary-rose); margin-bottom:12px;">${gameTitle}</h3>
+      <h3 style="color:var(--primary-rose); margin-bottom:12px;">${esc(gameTitle)}</h3>
       <p style="font-size:13px; color:var(--text-secondary); text-align:center; padding: 24px 0;">Tirage d'une question inédite...</p>
     `);
 
@@ -1213,7 +1217,7 @@
       const optionsHtml = Array.isArray(q.options) && q.options.length ? `
         <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
           ${q.options.map(opt => `
-            <button class="btn-secondary" style="text-align:left; padding:12px 14px; color:var(--off-white);" onclick="submitGameAnswer('${sessionId}', '${q.id}', '${opt.replace(/'/g, "\\'")}')">
+            <button class="btn-secondary" style="text-align:left; padding:12px 14px; color:var(--off-white);" onclick="submitGameAnswer('${esc(sessionId)}', '${esc(q.id)}', '${esc(String(opt).replace(/\\/g, '\\\\').replace(/'/g, "\\'"))}')">
               ${opt}
             </button>
           `).join('')}
@@ -1222,7 +1226,7 @@
         <div class="input-group">
           <textarea id="game-answer-input" placeholder="Votre réponse amoureuse..."></textarea>
         </div>
-        <button class="btn-primary" style="margin-bottom:8px;" onclick="submitGameAnswer('${sessionId}', '${q.id}')">Envoyer ma réponse ❤️</button>
+        <button class="btn-primary" style="margin-bottom:8px;" onclick="submitGameAnswer('${esc(sessionId)}', '${esc(q.id)}')">Envoyer ma réponse ❤️</button>
       `;
 
       const remainingText = typeof q.remaining_count === 'number'
@@ -1231,12 +1235,12 @@
 
       openModal(`
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <h3 style="color:var(--primary-rose);">${gameTitle}</h3>
+          <h3 style="color:var(--primary-rose);">${esc(gameTitle)}</h3>
           <span class="badge">${formatCategoryBadge(q.category)}</span>
         </div>
         ${modeSwitcher}
         <div class="card" style="background:var(--surface-elevated); margin: 10px 0 14px;">
-          <p style="font-size:15px; font-weight:600; line-height:1.5;">${q.question_text}</p>
+          <p style="font-size:15px; font-weight:600; line-height:1.5;">${esc(q.question_text)}</p>
           ${remainingText ? `<div style="font-size:11px; color:var(--text-muted); margin-top:8px;">✨ ${remainingText}</div>` : ''}
         </div>
         ${optionsHtml}
@@ -1275,10 +1279,10 @@
       }
       container.innerHTML = list.map(m => `
         <div class="card">
-          ${m.media_file ? `<img src="${m.media_file}" style="width:100%; max-height:240px; object-fit:cover; border-radius:14px; margin-bottom:10px;" />` : ''}
-          <div style="font-weight:700; font-size:16px;">${m.title}</div>
-          <div style="font-size:12px; color:var(--primary-rose); margin: 3px 0 8px;">📍 ${m.location || 'Notre moment'} • ${m.memory_date}</div>
-          <p style="font-size:13px; color:var(--text-secondary);">${m.description || ''}</p>
+          ${m.media_file ? `<img src="${esc(m.media_file)}" style="width:100%; max-height:240px; object-fit:cover; border-radius:14px; margin-bottom:10px;" />` : ''}
+          <div style="font-weight:700; font-size:16px;">${esc(m.title)}</div>
+          <div style="font-size:12px; color:var(--primary-rose); margin: 3px 0 8px;">📍 ${esc(m.location || 'Notre moment')} • ${esc(m.memory_date)}</div>
+          <p style="font-size:13px; color:var(--text-secondary);">${esc(m.description)}</p>
         </div>
       `).join('');
     } catch {}
@@ -1334,10 +1338,10 @@
         const dt = new Date(ev.start_time).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' });
         return `
           <div class="card">
-            <div style="font-weight:700; font-size:15px; color:var(--primary-rose);">${ev.title}</div>
+            <div style="font-weight:700; font-size:15px; color:var(--primary-rose);">${esc(ev.title)}</div>
             <div style="font-size:12px; color:var(--off-white); margin:4px 0;">🗓️ ${dt}</div>
-            ${ev.location ? `<div style="font-size:12px; color:var(--text-secondary);">📍 ${ev.location}</div>` : ''}
-            ${ev.description ? `<p style="font-size:12.5px; color:var(--text-secondary); margin-top:6px;">${ev.description}</p>` : ''}
+            ${ev.location ? `<div style="font-size:12px; color:var(--text-secondary);">📍 ${esc(ev.location)}</div>` : ''}
+            ${ev.description ? `<p style="font-size:12.5px; color:var(--text-secondary); margin-top:6px;">${esc(ev.description)}</p>` : ''}
           </div>
         `;
       }).join('');
@@ -1388,8 +1392,8 @@
       const letters = await apiFetch('/surprises/letters/');
       const listHtml = letters.length ? letters.map(l => `
         <div class="card" style="background:var(--surface-elevated); margin-bottom:10px;">
-          <div style="font-weight:700; color:var(--primary-rose);">💌 ${l.title}</div>
-          <p style="font-size:13px; margin-top:6px;">${l.is_unlocked ? l.content : '🔒 Lettre scellée jusqu’au ' + new Date(l.unlock_at).toLocaleDateString('fr-FR')}</p>
+          <div style="font-weight:700; color:var(--primary-rose);">💌 ${esc(l.title)}</div>
+          <p style="font-size:13px; margin-top:6px;">${l.is_unlocked ? esc(l.content) : '🔒 Lettre scellée jusqu’au ' + new Date(l.unlock_at).toLocaleDateString('fr-FR')}</p>
         </div>
       `).join('') : '<p style="font-size:13px; color:var(--text-secondary); margin-bottom:12px;">Aucune lettre pour le moment.</p>';
 
@@ -1425,10 +1429,10 @@
     openModal(`
       <h3 style="margin-bottom:12px;">Mon Profil ❤️</h3>
       <p style="font-size:13px; color:var(--text-secondary); margin-bottom:14px;">
-        Connecté en tant que <strong style="color:var(--off-white)">${currentUser?.email || ''}</strong>
+        Connecté en tant que <strong style="color:var(--off-white)">${esc(currentUser?.email)}</strong>
       </p>
       <div class="input-group">
-        <input type="text" id="prof-nickname" value="${currentUser?.profile?.nickname || ''}" placeholder="Mon surnom amoureux" />
+        <input type="text" id="prof-nickname" value="${esc(currentUser?.profile?.nickname)}" placeholder="Mon surnom amoureux" />
       </div>
       <button class="btn-primary" style="margin-bottom:10px;" onclick="saveProfile()">Enregistrer</button>
       <button class="btn-secondary" onclick="closeModal(); handleLogout();">Se déconnecter</button>
