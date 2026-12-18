@@ -1,14 +1,27 @@
 import React, { useEffect } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import AppLockGate from '../src/components/AppLockGate';
 import AuroraOverlay from '../src/components/AuroraOverlay';
 import { COLORS } from '../src/theme/colors';
 
+function useDarkWebCanvas() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const bg = COLORS.deepBlack;
+    document.documentElement.style.backgroundColor = bg;
+    document.documentElement.style.overflowX = 'hidden';
+    document.body.style.backgroundColor = bg;
+    document.body.style.overflowX = 'hidden';
+    document.body.style.margin = '0';
+  }, []);
+}
+
 function RootLayoutNav() {
+  useDarkWebCanvas();
   const { user, couple, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
