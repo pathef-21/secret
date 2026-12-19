@@ -1,13 +1,37 @@
 import React, { useEffect } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import AppLockGate from '../src/components/AppLockGate';
 import { COLORS } from '../src/theme/colors';
 
+// Sur le web, le fond de la page (html/body) restait blanc derrière l'app : bande blanche en haut sous Safari.
+function useDarkWebCanvas() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const bg = COLORS.deepBlack;
+    document.documentElement.style.backgroundColor = bg;
+    document.body.style.backgroundColor = bg;
+    document.body.style.margin = '0';
+    document.body.style.overflowX = 'hidden';
+    let theme = document.querySelector('meta[name="theme-color"]');
+    if (!theme) {
+      theme = document.createElement('meta');
+      theme.setAttribute('name', 'theme-color');
+      document.head.appendChild(theme);
+    }
+    theme.setAttribute('content', bg);
+    const viewport = document.querySelector('meta[name="viewport"]');
+    if (viewport && !viewport.getAttribute('content').includes('viewport-fit')) {
+      viewport.setAttribute('content', `${viewport.getAttribute('content')}, viewport-fit=cover`);
+    }
+  }, []);
+}
+
 function RootLayoutNav() {
+  useDarkWebCanvas();
   const { user, couple, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
