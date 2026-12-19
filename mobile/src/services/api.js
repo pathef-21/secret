@@ -63,6 +63,12 @@ export function resolveMediaUrl(url) {
   return url.replace(/^http:\/\/man-ak-bae\.onrender\.com/, 'https://man-ak-bae.onrender.com');
 }
 
+// Lets the AuthContext react (return to login) when the session is definitively invalid
+let authExpiredHandler = null;
+export function setAuthExpiredHandler(fn) {
+  authExpiredHandler = fn;
+}
+
 // Single-flight JWT refresh mutex so concurrent 401s never race or wipe tokens
 let refreshInFlightPromise = null;
 
@@ -124,11 +130,13 @@ api.interceptors.response.use(
         const refreshStatus = refreshErr?.response?.status;
         // ONLY purge session if the server explicitly rejected the refresh token (401/403)
         // Never log the user out on temporary network or Render wake-up errors!
-        if (refreshStatus === 401 || refreshStatus === 403) {
+        const noRefreshToken = refreshErr?.message === 'No refresh token available';
+        if (refreshStatus === 401 || refreshStatus === 403 || noRefreshToken) {
           await storage.deleteItem('access_token');
           await storage.deleteItem('refresh_token');
           await storage.deleteItem('cached_user');
           await storage.deleteItem('cached_couple');
+          if (typeof authExpiredHandler === 'function') authExpiredHandler();
         }
       }
     }

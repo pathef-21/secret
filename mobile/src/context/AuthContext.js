@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import storage from '../services/storage';
-import api from '../services/api';
+import api, { setAuthExpiredHandler } from '../services/api';
 import chatWS from '../services/websocket';
 
 const AuthContext = createContext(null);
@@ -88,6 +88,12 @@ export const AuthProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    // Session definitively invalid (tokens purged) -> back to the login screen
+    setAuthExpiredHandler(() => {
+      setUser(null);
+      setCouple(null);
+      chatWS.disconnect();
+    });
     loadStoredSession();
     return () => {
       chatWS.disconnect();
