@@ -24,3 +24,16 @@ def test_sessions_and_memories_lists_work_for_a_couple():
     assert client.get('/api/memories/items/').status_code == 200
     assert client.get('/api/memories/albums/').status_code == 200
     assert client.get('/api/chat/messages/').status_code == 200
+
+
+@pytest.mark.django_db
+def test_register_and_login_ignore_stale_token():
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION='Bearer this.is.a.stale.token')
+    payload = {
+        'username': 'stale1', 'email': 'stale1@example.com',
+        'password': 'Str0ng!Pass2026', 'password_confirm': 'Str0ng!Pass2026',
+    }
+    assert client.post('/api/auth/register/', payload).status_code == 201
+    res = client.post('/api/auth/login/', {'email': 'stale1@example.com', 'username': 'stale1', 'password': 'Str0ng!Pass2026'})
+    assert res.status_code == 200

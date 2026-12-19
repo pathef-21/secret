@@ -19,7 +19,8 @@ const api = axios.create({
 api.interceptors.request.use(
   async (config) => {
     try {
-      const accessToken = await storage.getItem('access_token');
+      const isPublicAuthCall = /\/auth\/(login|register|refresh)\/?$/.test(config.url || '');
+      const accessToken = isPublicAuthCall ? null : await storage.getItem('access_token');
       if (accessToken) {
         config.headers.Authorization = `Bearer ${accessToken}`;
       }

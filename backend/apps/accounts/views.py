@@ -20,6 +20,8 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
+    # Ignore any stale/invalid Authorization header on login (it must never block signing in)
+    authentication_classes = ()
 
     def post(self, request, *args, **kwargs):
         # Bootstrap initial admin account automatically if no superuser exists yet
@@ -54,6 +56,8 @@ class CustomTokenObtainPairView(TokenObtainPairView):
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     permission_classes = (permissions.AllowAny,)
+    # Ignore any stale/invalid Authorization header on sign-up
+    authentication_classes = ()
     serializer_class = RegisterSerializer
 
     def create(self, request, *args, **kwargs):
