@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.utils import timezone
-from .models import Couple, CoupleMembership, CoupleInvitation
+from .models import Couple, CoupleMembership, CoupleInvitation, ChatWallpaper
 from apps.accounts.serializers import UserSerializer
 
 class CoupleMembershipSerializer(serializers.ModelSerializer):
@@ -15,14 +15,19 @@ class CoupleSerializer(serializers.ModelSerializer):
     partner = serializers.SerializerMethodField()
     relationship_days = serializers.SerializerMethodField()
     current_flame = serializers.SerializerMethodField()
+    chat_wallpaper = serializers.SerializerMethodField()
 
     class Meta:
         model = Couple
         fields = (
             'id', 'name', 'cover_image', 'relationship_start_date',
             'is_active', 'created_at', 'memberships', 'partner',
-            'relationship_days', 'current_flame'
+            'relationship_days', 'current_flame', 'chat_wallpaper'
         )
+
+    def get_chat_wallpaper(self, obj):
+        wallpaper = ChatWallpaper.objects.filter(couple=obj).only('image').first()
+        return wallpaper.image.url if wallpaper else None
 
     def get_partner(self, obj):
         request = self.context.get('request')

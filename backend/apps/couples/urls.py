@@ -4,7 +4,8 @@ from .views import (
     CreateCoupleView,
     GenerateInvitationView,
     JoinCoupleView,
-    LeaveCoupleView
+    LeaveCoupleView,
+    ChatWallpaperView,
 )
 from .dashboard_views import HomeDashboardView
 
@@ -14,5 +15,6 @@ urlpatterns = [
     path('create/', CreateCoupleView.as_view(), name='couple_create'),
     path('invite/', GenerateInvitationView.as_view(), name='couple_invite'),
     path('join/', JoinCoupleView.as_view(), name='couple_join'),
+    path('wallpaper/', ChatWallpaperView.as_view(), name='chat_wallpaper'),
     path('leave/', LeaveCoupleView.as_view(), name='couple_leave'),
 ]

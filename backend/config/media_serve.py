@@ -121,6 +121,7 @@ def serve_media_with_range(request, path):
     from apps.messaging.models import MessageAttachment
     from apps.memories.models import Memory
     from apps.flames.models import DailyInstant
+    from apps.couples.models import ChatWallpaper
 
     prof = UserProfile.objects.filter(avatar=normalized).exclude(avatar_data__isnull=True).first()
     if prof and prof.avatar_data:
@@ -146,5 +147,9 @@ def serve_media_with_range(request, path):
     if inst and inst.file_data:
         content_type = inst.mime_type or _guess_mime(normalized, 'image/jpeg')
         return _build_range_response(request, bytes(inst.file_data), content_type, no_cache=True)
+
+    wallpaper = ChatWallpaper.objects.filter(image=normalized).first()
+    if wallpaper:
+        return _build_range_response(request, bytes(wallpaper.data), 'image/jpeg')
 
     raise Http404('Media file not found')

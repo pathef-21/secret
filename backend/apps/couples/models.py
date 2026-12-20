@@ -74,3 +74,11 @@ class CoupleInvitation(models.Model):
 
     def __str__(self):
         return f"Invite code {self.code} for couple {self.couple.id}"
+
+
+class ChatWallpaper(models.Model):
+    """Photo de fond du chat, commune au couple (table à part : le binaire n'alourdit pas Couple)."""
+    couple = models.OneToOneField(Couple, on_delete=models.CASCADE, related_name='chat_wallpaper')
+    image = models.ImageField(upload_to='couples/chat/')
+    data = models.BinaryField()
+    updated_at = models.DateTimeField(auto_now=True)

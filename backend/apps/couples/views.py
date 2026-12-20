@@ -1,9 +1,13 @@
+import uuid
+from io import BytesIO
 from rest_framework import generics, status, permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
-from .models import Couple, CoupleMembership, CoupleInvitation
+from PIL import Image, ImageOps
+from .models import Couple, CoupleMembership, CoupleInvitation, ChatWallpaper
 from .serializers import (
     CoupleSerializer,
     CreateCoupleSerializer,
@@ -159,3 +163,37 @@ class LeaveCoupleView(APIView):
             couple.delete()
 
         return Response({'detail': 'Vous avez quitté l’espace de couple.'}, status=status.HTTP_200_OK)
+
+
+class ChatWallpaperView(APIView):
+    """POST : définir la photo de fond du chat. DELETE : la retirer."""
+    permission_classes = (permissions.IsAuthenticated,)
+    MAX_UPLOAD = 12 * 1024 * 1024
+
+    def post(self, request):
+        if not hasattr(request.user, 'couple_membership'):
+            return Response({'detail': 'Aucun espace de couple trouvé.'}, status=status.HTTP_404_NOT_FOUND)
+        upload = request.FILES.get('image')
+        if not upload or upload.size > self.MAX_UPLOAD:
+            return Response({'detail': 'Choisis une photo de moins de 12 Mo.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            picture = ImageOps.exif_transpose(Image.open(upload)).convert('RGB')
+            picture.thumbnail((1600, 1600))
+            buffer = BytesIO()
+            picture.save(buffer, 'JPEG', quality=80)
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return Response({'detail': 'Ce fichier n’est pas une photo lisible.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        couple = request.user.couple_membership.couple
+        data = buffer.getvalue()
+        wallpaper = ChatWallpaper.objects.filter(couple=couple).first() or ChatWallpaper(couple=couple)
+        # Nom unique : le navigateur ne ressert pas l'ancienne photo depuis son cache
+        wallpaper.image.save(f'{uuid.uuid4().hex}.jpg', ContentFile(data), save=False)
+        wallpaper.data = data
+        wallpaper.save()
+        return Response({'chat_wallpaper': wallpaper.image.url})
+
+    def delete(self, request):
+        if hasattr(request.user, 'couple_membership'):
+            ChatWallpaper.objects.filter(couple=request.user.couple_membership.couple).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

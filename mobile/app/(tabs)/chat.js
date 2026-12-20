@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { useFocusEffect } from 'expo-router';
 import { Audio, Video, ResizeMode } from 'expo-av';
 import api, { appendImageToFormData, resolveMediaUrl } from '../../src/services/api';
 import storage from '../../src/services/storage';
@@ -178,6 +179,53 @@ export default function ChatScreen() {
   const typingTimeoutRef = useRef(null);
 
   const partner = couple?.memberships?.find((m) => String(m.user.id) !== String(user?.id))?.user;
+
+  // Photo de fond du chat, commune au couple
+  const [wallpaperMenu, setWallpaperMenu] = useState(false);
+  const [wallpaperBusy, setWallpaperBusy] = useState(false);
+  const wallpaperUri = resolveMediaUrl(couple?.chat_wallpaper);
+
+  // Récupère le changement fait par le/la partenaire quand on revient sur le chat
+  useFocusEffect(
+    useCallback(() => {
+      refreshCouple();
+    }, [])
+  );
+
+  const chooseWallpaper = async () => {
+    setWallpaperMenu(false);
+    setChatError('');
+    if (Platform.OS !== 'web') {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission requise', 'Veuillez autoriser l’accès aux photos.');
+        return;
+      }
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+    if (result.canceled || !result.assets?.[0]) return;
+    setWallpaperBusy(true);
+    try {
+      const formData = new FormData();
+      await appendImageToFormData(formData, 'image', result.assets[0], 'fond.jpg');
+      await api.post('/couples/wallpaper/', formData);
+      await refreshCouple();
+    } catch (e) {
+      setChatError(e?.response?.data?.detail || 'Impossible de changer la photo de fond.');
+    } finally {
+      setWallpaperBusy(false);
+    }
+  };
+
+  const removeWallpaper = async () => {
+    setWallpaperMenu(false);
+    try {
+      await api.delete('/couples/wallpaper/');
+      await refreshCouple();
+    } catch {
+      setChatError('Impossible de retirer la photo de fond.');
+    }
+  };
   partnerRef.current = partner;
 
   // 1. Mark read + fetch message history
@@ -1304,6 +1352,19 @@ export default function ChatScreen() {
             <Ionicons name="call" size={20} color="#4ADE80" />
           </TouchableOpacity>
 
+          <TouchableOpacity
+            style={styles.heartPulseBtn}
+            onPress={() => setWallpaperMenu(true)}
+            disabled={wallpaperBusy}
+            accessibilityLabel="Photo de fond du chat"
+          >
+            {wallpaperBusy ? (
+              <ActivityIndicator color={COLORS.primaryRose} size="small" />
+            ) : (
+              <Ionicons name="image-outline" size={20} color={COLORS.primaryRose} />
+            )}
+          </TouchableOpacity>
+
           <TouchableOpacity style={styles.heartPulseBtn} onPress={sendHeartPulse} activeOpacity={0.7}>
             <Text style={{ fontSize: 22 }}>❤️</Text>
           </TouchableOpacity>
@@ -1393,6 +1454,13 @@ export default function ChatScreen() {
       )}
 
       {/* Message List */}
+      <View style={{ flex: 1 }}>
+      {!!wallpaperUri && (
+        <>
+          <Image source={{ uri: wallpaperUri }} style={styles.wallpaper} resizeMode="cover" />
+          <View style={[styles.wallpaper, styles.wallpaperShade]} />
+        </>
+      )}
       {loading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator color={COLORS.primaryRose} size="large" />
@@ -1420,6 +1488,7 @@ export default function ChatScreen() {
           )}
         </ScrollView>
       )}
+      </View>
 
       {/* Error Banner */}
       {!!chatError && (
@@ -1522,6 +1591,29 @@ export default function ChatScreen() {
       <FloatingHeartsBurst triggerKey={heartBurstKey} />
 
       {/* Cross-platform Delete / Unsend Message Confirmation Modal */}
+      <Modal
+        visible={wallpaperMenu}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setWallpaperMenu(false)}
+      >
+        <TouchableOpacity style={styles.sheetBackdrop} activeOpacity={1} onPress={() => setWallpaperMenu(false)}>
+          <View style={styles.sheet}>
+            <TouchableOpacity style={styles.sheetItem} onPress={chooseWallpaper}>
+              <Text style={styles.sheetText}>🖼️ Choisir une photo de fond</Text>
+            </TouchableOpacity>
+            {!!wallpaperUri && (
+              <TouchableOpacity style={styles.sheetItem} onPress={removeWallpaper}>
+                <Text style={styles.sheetText}>🗑️ Retirer la photo</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.sheetItem} onPress={() => setWallpaperMenu(false)}>
+              <Text style={[styles.sheetText, { color: COLORS.textMuted }]}>Annuler</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
       <Modal visible={!!deleteTarget} animationType="fade" transparent>
         <View
           style={{
@@ -1725,6 +1817,37 @@ const styles = StyleSheet.create({
     backgroundColor: '#EF4444',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  wallpaper: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  wallpaperShade: {
+    backgroundColor: 'rgba(23, 21, 28, 0.45)',
+  },
+  sheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  sheet: {
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingVertical: 10,
+    paddingBottom: 26,
+  },
+  sheetItem: {
+    paddingVertical: 15,
+    alignItems: 'center',
+  },
+  sheetText: {
+    color: COLORS.textPrimary,
+    fontSize: 15.5,
+    fontWeight: '600',
   },
   listContent: {
     paddingHorizontal: 16,
