@@ -7,34 +7,35 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let payload = { title: 'Man Ak Bae ❤️', body: 'Nouveau message de ton Bae !' };
+  let payload = { title: 'Man Ak Bae ❤️', body: 'Nouvelle notification de ton Bae !' };
   try {
     if (event.data) payload = event.data.json();
   } catch {
     if (event.data) payload.body = event.data.text();
   }
+  const data = payload.data || {};
 
   event.waitUntil(
     self.registration.showNotification(payload.title || 'Man Ak Bae ❤️', {
-      body: payload.body || 'Nouveau message',
-      icon: '/dashboard-admin/logo.png',
-      badge: '/dashboard-admin/logo.png',
+      body: payload.body || '',
+      icon: '/apple-touch-icon.png',
+      badge: '/apple-touch-icon.png',
       vibrate: [200, 100, 200],
-      tag: 'man-ak-bae-msg',
+      tag: `man-ak-bae-${data.type || 'message'}`,
       renotify: true,
-      data: payload.data || { url: '/chat' },
+      data,
     })
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const url = event.notification.data?.url === '/chat' ? '/chat' : '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if ('focus' in client) return client.focus();
-      }
-      if (self.clients.openWindow) return self.clients.openWindow('/chat');
+      const client = clients.find((c) => 'focus' in c);
+      if (!client) return self.clients.openWindow(url);
+      return client.focus().then((c) => c.navigate?.(url).catch(() => c));
     })
   );
 });

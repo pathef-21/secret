@@ -5,6 +5,7 @@ from channels.db import database_sync_to_async
 from django.utils import timezone
 from .models import Conversation, Message, MessageReadStatus
 from apps.flames.models import Flame
+from apps.notifications_app.services import send_push_notification
 
 logger = logging.getLogger(__name__)
 
@@ -222,6 +223,16 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 recipient=partner,
                 status='sent'
             )
+            try:
+                send_push_notification(
+                    user=partner,
+                    title=f"💌 {self.user.profile.nickname or self.user.first_name or self.user.username}",
+                    body=content[:100] or '❤️',
+                    data={'message_id': str(message.id)},
+                    notification_type='message',
+                )
+            except Exception:
+                logger.exception('Message notification failed')
 
         sender_avatar = self.user.profile.avatar.url if self.user.profile.avatar else None
 

@@ -48,3 +48,22 @@ class NotificationPreference(models.Model):
 
     def __str__(self):
         return f"Preferences of {self.user.username}"
+
+
+class WebPushSubscription(models.Model):
+    """Abonnement Web Push d'un navigateur / d'une PWA installée sur un téléphone."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='webpush_subscriptions')
+    endpoint = models.URLField(max_length=1000, unique=True)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"WebPush {self.user.username}"
+
+
+class VapidKeyPair(models.Model):
+    """Paire de clés du serveur pour signer les Web Push (une seule ligne, créée au besoin)."""
+    private_key = models.CharField(max_length=100)
+    public_key = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)

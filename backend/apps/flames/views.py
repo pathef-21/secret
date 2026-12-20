@@ -1,3 +1,4 @@
+import logging
 import os
 import uuid
 from django.shortcuts import get_object_or_404
@@ -9,6 +10,8 @@ from .models import Flame, DailyInstant, get_current_dakar_date
 from .serializers import FlameSerializer
 from apps.couples.permissions import IsCoupleMember
 from apps.notifications_app.services import send_push_notification
+
+logger = logging.getLogger(__name__)
 
 
 def _serialize_instant_meta(instant, is_mine):
@@ -43,6 +46,21 @@ class FlameDetailView(views.APIView):
         flame.refresh_streak()
         serializer = FlameSerializer(flame, context={'request': request})
         return Response(serializer.data)
+
+
+def notify_flame_lit(couple, streak):
+    """Prévient les deux partenaires que la flamme du jour vient de s'allumer."""
+    for member in couple.memberships.select_related('user'):
+        try:
+            send_push_notification(
+                user=member.user,
+                title='🔥 Flamme allumée !',
+                body=f'Votre flamme est à {streak} jour{"s" if streak > 1 else ""}. Bravo à vous deux ❤️',
+                data={'streak': streak},
+                notification_type='flame',
+            )
+        except Exception:
+            logger.exception('Flame notification failed')
 
 
 class DailyInstantsView(views.APIView):
@@ -148,6 +166,8 @@ class DailyInstantsView(views.APIView):
         # Validate daily instant criterion for the Flame streak
         flame, _ = Flame.objects.get_or_create(couple=couple)
         flame_increased, current_streak = flame.record_instant(user)
+        if flame_increased:
+            notify_flame_lit(couple, current_streak)
 
         # Notify partner
         partner = couple.get_partner_of(user)

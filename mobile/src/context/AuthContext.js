@@ -2,6 +2,7 @@ import React, { createContext, useState, useEffect, useContext } from 'react';
 import storage from '../services/storage';
 import api, { setAuthExpiredHandler } from '../services/api';
 import chatWS from '../services/websocket';
+import { disableWebPush } from '../services/notifications';
 
 const AuthContext = createContext(null);
 
@@ -158,6 +159,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     try {
+      await disableWebPush();
       const refresh = await storage.getItem('refresh_token');
       if (refresh) {
         await api.post('/auth/logout/', { refresh });

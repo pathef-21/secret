@@ -1,7 +1,8 @@
 from rest_framework import generics, status, permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import DeviceToken, AppNotification, NotificationPreference
+from .models import DeviceToken, AppNotification, NotificationPreference, WebPushSubscription
+from .webpush import get_vapid_keys, is_allowed_endpoint
 from .serializers import (
     DeviceTokenSerializer,
     AppNotificationSerializer,
@@ -55,3 +56,32 @@ class NotificationPreferencesView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         obj, _ = NotificationPreference.objects.get_or_create(user=self.request.user)
         return obj
+
+
+class WebPushView(APIView):
+    """GET : clé publique. POST : abonner cet appareil. DELETE : le désabonner."""
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        return Response({'public_key': get_vapid_keys().public_key})
+
+    def post(self, request):
+        endpoint = str(request.data.get('endpoint') or '')
+        keys = request.data.get('keys')
+        keys = keys if isinstance(keys, dict) else {}
+        p256dh = str(keys.get('p256dh') or '')
+        auth = str(keys.get('auth') or '')
+        if not (0 < len(p256dh) <= 200 and 0 < len(auth) <= 100
+                and len(endpoint) <= 1000 and is_allowed_endpoint(endpoint)):
+            return Response({'detail': 'Abonnement invalide.'}, status=status.HTTP_400_BAD_REQUEST)
+        WebPushSubscription.objects.update_or_create(
+            endpoint=endpoint,
+            defaults={'user': request.user, 'p256dh': p256dh, 'auth': auth},
+        )
+        return Response({'detail': 'Appareil abonné.'}, status=status.HTTP_201_CREATED)
+
+    def delete(self, request):
+        WebPushSubscription.objects.filter(
+            user=request.user, endpoint=str(request.data.get('endpoint') or '')
+        ).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

@@ -28,6 +28,7 @@ import {
   PulseView,
 } from '../../src/components/RomanticAnimations';
 import { useAuth } from '../../src/context/AuthContext';
+import NotificationBanner from '../../src/components/NotificationBanner';
 import { COLORS } from '../../src/theme/colors';
 
 export default function HomeScreen() {
@@ -620,6 +621,8 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primaryRose} />}
       >
+      <NotificationBanner />
+
       {/* Top Header */}
       <View style={styles.topBar}>
         <View>

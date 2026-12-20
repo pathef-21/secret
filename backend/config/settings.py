@@ -299,3 +299,7 @@ if not DEBUG:
     X_FRAME_OPTIONS = 'DENY'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Web Push (les clés sont générées automatiquement et conservées en base)
+VAPID_SUBJECT = os.getenv('VAPID_SUBJECT', 'mailto:admin@manakbae.com')
+WEBPUSH_ASYNC = True

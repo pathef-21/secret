@@ -4,10 +4,12 @@ from .views import (
     AppNotificationListView,
     MarkNotificationReadView,
     MarkAllNotificationsReadView,
-    NotificationPreferencesView
+    NotificationPreferencesView,
+    WebPushView,
 )
 
 urlpatterns = [
+    path('webpush/', WebPushView.as_view(), name='webpush'),
     path('token/', RegisterDeviceTokenView.as_view(), name='register_device_token'),
     path('list/', AppNotificationListView.as_view(), name='notifications_list'),
     path('<uuid:notification_id>/read/', MarkNotificationReadView.as_view(), name='mark_notification_read'),
