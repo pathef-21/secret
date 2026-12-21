@@ -1366,7 +1366,7 @@ export default function ChatScreen() {
             {wallpaperBusy ? (
               <ActivityIndicator color={COLORS.primaryRose} size="small" />
             ) : (
-              <Ionicons name="image-outline" size={20} color={COLORS.primaryRose} />
+              <Ionicons name="color-palette-outline" size={20} color={COLORS.primaryRose} />
             )}
           </TouchableOpacity>
 
