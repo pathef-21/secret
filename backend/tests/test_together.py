@@ -36,6 +36,9 @@ def test_daily_answer_stays_hidden_until_both_answered(duo):
 def test_period_is_shared_but_only_its_owner_can_change_it(duo):
     she, he = duo
     url = '/api/together/period/'
+    assert she.get(url).data['me']['tracks'] is False
+    assert she.put(url, {'tracks': True}, format='json').data['me']['tracks'] is True
+    assert he.get(url).data['me']['tracks'] is False
     assert she.post(url, {'days_ago': 1, 'pain_level': 2}, format='json').status_code == 201
     partner = he.get(url).data['partner']
     assert (partner['active'], partner['day'], partner['pain_level']) == (True, 2, 2)

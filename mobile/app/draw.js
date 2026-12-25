@@ -1,46 +1,63 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '../src/services/api';
 import chatWS from '../src/services/websocket';
+import { useAuth } from '../src/context/AuthContext';
 import { COLORS } from '../src/theme/colors';
 
-// Coordonnées sur une grille 1000×1000 : le dessin est identique sur les deux téléphones
-const GRID = 1000;
+// Coordonnées sur une grille 1000×1300 (format portrait) : le dessin est identique sur les deux téléphones
+const GRID_W = 1000;
+const GRID_H = 1300;
 const PAPER = '#FFF9F7';
-const INKS = ['#17151C', '#FF4D6D', '#F2A7C6', '#A78BFA', '#38BDF8', '#4ADE80', '#FFC837'];
+const INKS = ['#17151C', '#FF4D6D', '#FF8833', '#FFC837', '#4ADE80', '#38BDF8', '#A78BFA', '#F2A7C6'];
 const SIZES = [8, 18, 36];
+const ERASER_SCALE = 1.6;
 const MAX_POINTS = 800;
 
-const clamp = (v) => Math.max(0, Math.min(GRID, Math.round(v)));
+const clamp = (v, max) => Math.max(0, Math.min(max, Math.round(v)));
 
-function Stroke({ stroke }) {
-  const [first, ...rest] = stroke.points;
-  if (!rest.length) return <Circle cx={first[0]} cy={first[1]} r={stroke.width / 2} fill={stroke.color} />;
-  return (
-    <Path
-      d={`M${first.join(' ')} L${rest.map((p) => p.join(' ')).join(' ')}`}
-      stroke={stroke.color}
-      strokeWidth={stroke.width}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      fill="none"
-    />
-  );
+// Courbes passant par le milieu des points : le trait est lisse au lieu d'être anguleux
+function smoothPath(points) {
+  let d = `M${points[0][0]} ${points[0][1]}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [x, y] = points[i];
+    d += ` Q${x} ${y} ${(x + points[i + 1][0]) / 2} ${(y + points[i + 1][1]) / 2}`;
+  }
+  const last = points[points.length - 1];
+  return `${d} L${last[0]} ${last[1]}`;
 }
 
+const Stroke = React.memo(function Stroke({ stroke }) {
+  const { points, color, width } = stroke;
+  if (points.length === 1) return <Circle cx={points[0][0]} cy={points[0][1]} r={width / 2} fill={color} />;
+  return (
+    <Path d={smoothPath(points)} stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  );
+});
+
 export default function DrawScreen() {
-  const { width, height } = useWindowDimensions();
-  const size = Math.max(200, Math.min(width - 32, height - 290, 640));
+  const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [area, setArea] = useState(null);
   const [strokes, setStrokes] = useState([]);
   const [current, setCurrent] = useState(null);
   const [color, setColor] = useState(INKS[0]);
+  const [erasing, setErasing] = useState(false);
   const [brush, setBrush] = useState(SIZES[1]);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [partnerDrawing, setPartnerDrawing] = useState(false);
   const [error, setError] = useState('');
   const currentRef = useRef(null);
   const pendingRef = useRef(new Map());
+  const partnerTimerRef = useRef(null);
+
+  // La plus grande feuille au bon format qui tient dans l'espace disponible
+  const scale = area ? Math.min(area.width / GRID_W, area.height / GRID_H) : 0;
+  const boardW = Math.floor(GRID_W * scale);
+  const boardH = Math.floor(GRID_H * scale);
 
   const load = useCallback(async () => {
     try {
@@ -62,6 +79,11 @@ export default function DrawScreen() {
       if (data.type !== 'drawing') return;
       if (data.action === 'stroke') {
         setStrokes((prev) => (prev.some((s) => s.id === data.stroke.id) ? prev : [...prev, data.stroke]));
+        if (data.stroke.user !== user?.id) {
+          setPartnerDrawing(true);
+          clearTimeout(partnerTimerRef.current);
+          partnerTimerRef.current = setTimeout(() => setPartnerDrawing(false), 6000);
+        }
       } else if (data.action === 'remove') {
         setStrokes((prev) => prev.filter((s) => s.id !== data.id));
       } else if (data.action === 'clear') {
@@ -73,20 +95,21 @@ export default function DrawScreen() {
     return () => {
       removeListener();
       clearInterval(timer);
+      clearTimeout(partnerTimerRef.current);
     };
-  }, [load]);
+  }, [load, user?.id]);
 
   const pointFrom = (e) => [
-    clamp((e.nativeEvent.locationX / size) * GRID),
-    clamp((e.nativeEvent.locationY / size) * GRID),
+    clamp(e.nativeEvent.locationX / scale, GRID_W),
+    clamp(e.nativeEvent.locationY / scale, GRID_H),
   ];
 
   const start = (e) => {
     setConfirmClear(false);
     currentRef.current = {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-      color,
-      width: brush,
+      color: erasing ? PAPER : color,
+      width: erasing ? Math.round(brush * ERASER_SCALE) : brush,
       points: [pointFrom(e)],
     };
     setCurrent(currentRef.current);
@@ -130,79 +153,132 @@ export default function DrawScreen() {
     }
   };
 
+  const pickInk = (ink) => {
+    setColor(ink);
+    setErasing(false);
+  };
+
   return (
     <View style={styles.screen}>
-      <View
-        style={[styles.board, { width: size, height: size }, Platform.OS === 'web' && styles.webBoard]}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={start}
-        onResponderMove={move}
-        onResponderRelease={end}
-        onResponderTerminate={end}
-      >
-        <View pointerEvents="none">
-          <Svg width={size} height={size} viewBox={`0 0 ${GRID} ${GRID}`}>
-            {strokes.map((s) => <Stroke key={s.id} stroke={s} />)}
-            {current && <Stroke stroke={current} />}
-          </Svg>
+      <View style={styles.status}>
+        <View style={[styles.dot, partnerDrawing && styles.dotLive]} />
+        <Text style={[styles.statusText, !!error && { color: COLORS.error }]} numberOfLines={1}>
+          {error || (partnerDrawing ? 'Ton Bae dessine avec toi…' : 'Chaque trait apparaît chez ton Bae')}
+        </Text>
+      </View>
+
+      <View style={styles.area} onLayout={(e) => setArea(e.nativeEvent.layout)}>
+        {scale > 0 && (
+          <View style={[styles.frame, { width: boardW, height: boardH }]}>
+            <View
+              style={[styles.board, Platform.OS === 'web' && styles.webBoard]}
+              onStartShouldSetResponder={() => true}
+              onMoveShouldSetResponder={() => true}
+              onResponderTerminationRequest={() => false}
+              onResponderGrant={start}
+              onResponderMove={move}
+              onResponderRelease={end}
+              onResponderTerminate={end}
+            >
+              <View pointerEvents="none">
+                <Svg width={boardW} height={boardH} viewBox={`0 0 ${GRID_W} ${GRID_H}`}>
+                  {strokes.map((s) => <Stroke key={s.id} stroke={s} />)}
+                  {current && <Stroke stroke={current} />}
+                </Svg>
+              </View>
+            </View>
+            {strokes.length === 0 && !current && (
+              <View style={styles.empty} pointerEvents="none">
+                <Text style={styles.emptyHeart}>💕</Text>
+                <Text style={styles.emptyText}>Dessine-lui quelque chose</Text>
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+
+      <View style={[styles.toolbar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <View style={styles.palette}>
+          {INKS.map((ink) => {
+            const selected = !erasing && color === ink;
+            return (
+              <TouchableOpacity
+                key={ink}
+                accessibilityLabel={`Couleur ${ink}`}
+                style={[styles.inkRing, selected && { borderColor: COLORS.offWhite }]}
+                onPress={() => pickInk(ink)}
+              >
+                <View style={[styles.ink, { backgroundColor: ink }]} />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.tools}>
+          <View style={styles.sizes}>
+            {SIZES.map((s, i) => (
+              <TouchableOpacity
+                key={s}
+                accessibilityLabel={`Épaisseur ${i + 1}`}
+                style={[styles.size, brush === s && styles.sizeSelected]}
+                onPress={() => setBrush(s)}
+              >
+                <View style={[styles.sizeDot, { width: 6 + i * 6, height: 6 + i * 6, backgroundColor: erasing ? COLORS.textSecondary : color }]} />
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Tool icon={erasing ? 'brush-outline' : 'bandage-outline'} label={erasing ? 'Pinceau' : 'Gomme'} active={erasing} onPress={() => setErasing((v) => !v)} />
+          <Tool icon="arrow-undo" label="Annuler" onPress={() => remove('?mine=last')} />
+          <Tool
+            icon={confirmClear ? 'checkmark' : 'trash-outline'}
+            label={confirmClear ? 'Sûr ?' : 'Effacer'}
+            danger={confirmClear}
+            onPress={() => (confirmClear ? remove('') : setConfirmClear(true))}
+          />
         </View>
       </View>
-
-      <View style={styles.row}>
-        {INKS.map((ink) => (
-          <TouchableOpacity
-            key={ink}
-            accessibilityLabel={`Couleur ${ink}`}
-            style={[styles.ink, { backgroundColor: ink }, color === ink && styles.selected]}
-            onPress={() => setColor(ink)}
-          />
-        ))}
-        <TouchableOpacity
-          accessibilityLabel="Gomme"
-          style={[styles.tool, color === PAPER && styles.selected]}
-          onPress={() => setColor(PAPER)}
-        >
-          <Ionicons name="bandage-outline" size={18} color={COLORS.textPrimary} />
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.row}>
-        {SIZES.map((s) => (
-          <TouchableOpacity key={s} style={[styles.tool, brush === s && styles.selected]} onPress={() => setBrush(s)}>
-            <View style={{ width: s / 2 + 3, height: s / 2 + 3, borderRadius: 20, backgroundColor: COLORS.textPrimary }} />
-          </TouchableOpacity>
-        ))}
-        <TouchableOpacity accessibilityLabel="Annuler mon dernier trait" style={styles.tool} onPress={() => remove('?mine=last')}>
-          <Ionicons name="arrow-undo" size={18} color={COLORS.textPrimary} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.clear, confirmClear && styles.clearConfirm]}
-          onPress={() => (confirmClear ? remove('') : setConfirmClear(true))}
-        >
-          <Text style={styles.clearText}>{confirmClear ? 'Confirmer ?' : 'Tout effacer'}</Text>
-        </TouchableOpacity>
-      </View>
-
-      <Text style={[styles.hint, !!error && { color: COLORS.error }]}>
-        {error || 'Dessinez à deux : chaque trait apparaît chez l’autre 💕'}
-      </Text>
     </View>
   );
 }
 
+function Tool({ icon, label, active, danger, onPress }) {
+  return (
+    <TouchableOpacity style={styles.tool} onPress={onPress}>
+      <View style={[styles.toolIcon, active && styles.toolActive, danger && styles.toolDanger]}>
+        <Ionicons name={icon} size={19} color={active ? COLORS.deepBlack : COLORS.textPrimary} />
+      </View>
+      <Text style={styles.toolLabel}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.deepBlack, alignItems: 'center', paddingTop: 16, paddingHorizontal: 16 },
-  board: { backgroundColor: PAPER, borderRadius: 18, overflow: 'hidden' },
+  screen: { flex: 1, backgroundColor: COLORS.deepBlack },
+  status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 16 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.textMuted },
+  dotLive: { backgroundColor: COLORS.success },
+  statusText: { color: COLORS.textSecondary, fontSize: 12.5, fontWeight: '600' },
+  area: { flex: 1, marginHorizontal: 12, marginBottom: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  frame: { borderRadius: 22, backgroundColor: PAPER, overflow: 'hidden' },
+  board: { flex: 1 },
   // Empêche la page de défiler pendant qu'on dessine au doigt
   webBoard: { touchAction: 'none', userSelect: 'none', cursor: 'crosshair' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 16 },
-  ink: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: COLORS.surfaceBorder },
-  tool: { width: 38, height: 38, borderRadius: 19, backgroundColor: COLORS.surfaceElevated, borderWidth: 2, borderColor: 'transparent', justifyContent: 'center', alignItems: 'center' },
-  selected: { borderColor: COLORS.primaryRose, borderWidth: 3 },
-  clear: { backgroundColor: COLORS.surfaceElevated, borderRadius: 19, paddingHorizontal: 14, height: 38, justifyContent: 'center' },
-  clearConfirm: { backgroundColor: '#7f1d1d' },
-  clearText: { color: COLORS.textPrimary, fontSize: 12.5, fontWeight: '700' },
-  hint: { color: COLORS.textMuted, fontSize: 12, marginTop: 14, textAlign: 'center' },
+  empty: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  emptyHeart: { fontSize: 34, marginBottom: 6 },
+  emptyText: { color: '#8B8598', fontSize: 14, fontWeight: '600' },
+  toolbar: { backgroundColor: COLORS.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1, borderColor: COLORS.surfaceBorder, paddingTop: 14, paddingHorizontal: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  palette: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+  inkRing: { flex: 1, maxWidth: 38, aspectRatio: 1, borderRadius: 19, borderWidth: 2, borderColor: 'transparent', padding: 3 },
+  ink: { flex: 1, borderRadius: 19, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
+  tools: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  sizes: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.surfaceElevated, borderRadius: 20, padding: 3 },
+  size: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  sizeSelected: { backgroundColor: COLORS.surfaceBorder },
+  sizeDot: { borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' },
+  tool: { alignItems: 'center', minWidth: 52 },
+  toolIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.surfaceElevated, alignItems: 'center', justifyContent: 'center' },
+  toolActive: { backgroundColor: COLORS.primaryRose },
+  toolDanger: { backgroundColor: '#B91C1C' },
+  toolLabel: { color: COLORS.textSecondary, fontSize: 10.5, fontWeight: '600', marginTop: 4 },
 });

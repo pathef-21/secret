@@ -25,6 +25,7 @@ class UserProfile(models.Model):
         choices=[('single', 'Célibataire'), ('in_couple', 'En couple')],
         default='single'
     )
+    tracks_period = models.BooleanField(default=False)
     last_seen = models.DateTimeField(default=timezone.now)
     is_online = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -24,6 +24,7 @@ import {
   disableAppLock,
   triggerImmediateLock,
 } from '../src/services/appLock';
+import PeriodSetting from '../src/components/PeriodSetting';
 import { useAuth } from '../src/context/AuthContext';
 import { COLORS } from '../src/theme/colors';
 
@@ -569,6 +570,8 @@ export default function ProfileScreen() {
           </View>
         )}
       </View>
+
+      <PeriodSetting />
 
       {/* Notifications Preferences */}
       <View style={styles.card}>

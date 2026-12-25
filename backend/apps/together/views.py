@@ -134,6 +134,7 @@ def _period_summary(user, logs):
     next_date = _next_expected(logs) if logs and not current else None
     return {
         'name': _name(user),
+        'tracks': user.profile.tracks_period,
         'has_history': bool(logs),
         'active': current is not None,
         'day': (today - current.start_date).days + 1 if current else None,
@@ -162,6 +163,16 @@ class PeriodView(APIView):
     permission_classes = (IsCoupleMember,)
 
     def get(self, request):
+        return Response(_period_payload(request))
+
+    def put(self, request):
+        """Activer ou non le suivi de mes règles."""
+        tracks = request.data.get('tracks')
+        if not isinstance(tracks, bool):
+            return _error('Valeur invalide.')
+        profile = request.user.profile
+        profile.tracks_period = tracks
+        profile.save(update_fields=['tracks_period'])
         return Response(_period_payload(request))
 
     def post(self, request):
@@ -244,7 +255,8 @@ def _clean_stroke(data, user_id):
         return None
     for point in points:
         if not (isinstance(point, list) and len(point) == 2
-                and all(isinstance(v, int) and 0 <= v <= 1000 for v in point)):
+                and all(isinstance(v, int) and v >= 0 for v in point)
+                and point[0] <= 1000 and point[1] <= 1300):
             return None
     stroke_id = str(data.get('id') or '')
     if not re.match(r'^[\w-]{1,40}$', stroke_id):

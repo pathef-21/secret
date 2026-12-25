@@ -32,8 +32,9 @@ export default function PeriodCard({ refreshKey }) {
 
   if (!data) return null;
   const { me, partner } = data;
-  // Une fois que l'autre suit ses règles, inutile de me proposer de déclarer les miennes
-  const canDeclare = !me.active && !partner?.active && (me.has_history || !partner?.has_history);
+  // Le bouton n'apparaît que chez la personne qui a activé le suivi dans son profil
+  const canDeclare = me.tracks && !me.active;
+  if (!me.tracks && !me.active && !partner?.active && !estimate(partner)) return null;
 
   const run = async (request) => {
     if (busy) return;
@@ -92,7 +93,7 @@ export default function PeriodCard({ refreshKey }) {
       {!partner?.active && estimate(partner) && (
         <Text style={styles.text}>Prochaines règles de {partner.name} : {estimate(partner)}.</Text>
       )}
-      {!me.active && estimate(me) && <Text style={styles.text}>Tes prochaines règles : {estimate(me)}.</Text>}
+      {me.tracks && !me.active && estimate(me) && <Text style={styles.text}>Tes prochaines règles : {estimate(me)}.</Text>}
 
       {canDeclare &&
         (choosing ? (
