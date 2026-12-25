@@ -24,6 +24,7 @@ urlpatterns = [
     path('api/calendar/', include('apps.calendar_app.urls')),
     path('api/surprises/', include('apps.surprises.urls')),
     path('api/notifications/', include('apps.notifications_app.urls')),
+    path('api/together/', include('apps.together.urls')),
 ]
 
 urlpatterns += [

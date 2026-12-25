@@ -28,6 +28,8 @@ import {
   PulseView,
 } from '../../src/components/RomanticAnimations';
 import { useAuth } from '../../src/context/AuthContext';
+import DailyQuestionCard from '../../src/components/DailyQuestionCard';
+import PeriodCard from '../../src/components/PeriodCard';
 import { COLORS } from '../../src/theme/colors';
 
 export default function HomeScreen() {
@@ -36,6 +38,7 @@ export default function HomeScreen() {
   const [instants, setInstants] = useState(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [inviteCode, setInviteCode] = useState('');
   const [loadingInvite, setLoadingInvite] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -586,6 +589,7 @@ export default function HomeScreen() {
 
   const onRefresh = () => {
     setRefreshing(true);
+    setRefreshKey((k) => k + 1);
     fetchDashboardData();
     fetchInstants();
     fetchGallery();
@@ -618,6 +622,7 @@ export default function HomeScreen() {
       <ScrollView
         style={[styles.container, { backgroundColor: 'transparent' }]}
         contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primaryRose} />}
       >
       {/* Top Header */}
@@ -749,6 +754,8 @@ export default function HomeScreen() {
         </View>
       </View>
       </FadeSlideIn>
+
+      {partner && <PeriodCard refreshKey={refreshKey} />}
 
       {/* Instagram-style Daily Instants (Vue unique 1x — critère Flamme) */}
       <FadeSlideIn delay={150}>
@@ -964,6 +971,13 @@ export default function HomeScreen() {
       </View>
       </FadeSlideIn>
 
+      {partner && (
+        <DailyQuestionCard
+          refreshKey={refreshKey}
+          partnerName={partner.profile?.nickname || partner.first_name || 'Bae'}
+        />
+      )}
+
       {/* Notre Galerie (photos à jour sur l'accueil) */}
       <FadeSlideIn delay={280}>
       <View
@@ -1143,6 +1157,19 @@ export default function HomeScreen() {
           <Text style={styles.actionBadge}>7 jeux intimes</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Dessin à deux */}
+      <TouchableOpacity
+        style={[styles.actionCard, { flex: 0, marginBottom: 16 }]}
+        onPress={() => router.push('/draw')}
+        activeOpacity={0.8}
+      >
+        <View style={[styles.actionIconBox, { backgroundColor: 'rgba(242, 167, 198, 0.15)' }]}>
+          <Ionicons name="brush-outline" size={24} color={COLORS.primaryRose} />
+        </View>
+        <Text style={styles.actionTitle}>Dessin à deux</Text>
+        <Text style={styles.actionBadge}>En direct</Text>
+      </TouchableOpacity>
 
       {/* Prochain Rendez-vous */}
       {nextEvent ? (

@@ -180,6 +180,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'payload': event.get('payload', {}),
             }))
 
+    async def drawing_event(self, event):
+        await self.send(text_data=json.dumps({'type': 'drawing', **event['payload']}))
+
     # Database helpers
     @database_sync_to_async
     def get_user_couple_id(self):

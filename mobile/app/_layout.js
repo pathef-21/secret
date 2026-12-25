@@ -90,6 +90,17 @@ function RootLayoutNav() {
           }}
         />
         <Stack.Screen
+          name="draw"
+          options={{
+            headerShown: true,
+            title: 'Dessin à deux 🎨',
+            gestureEnabled: false,
+            headerStyle: { backgroundColor: COLORS.deepBlack },
+            headerTintColor: COLORS.primaryRose,
+            headerTitleStyle: { fontWeight: '700' },
+          }}
+        />
+        <Stack.Screen
           name="profile"
           options={{
             headerShown: true,

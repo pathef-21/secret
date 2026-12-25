@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     'apps.calendar_app.apps.CalendarAppConfig',
     'apps.surprises.apps.SurprisesConfig',
     'apps.notifications_app.apps.NotificationsAppConfig',
+    'apps.together.apps.TogetherConfig',
 ]
 
 MIDDLEWARE = [
