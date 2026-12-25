@@ -1159,16 +1159,15 @@ export default function HomeScreen() {
       </View>
 
       {/* Dessin à deux */}
-      <TouchableOpacity
-        style={[styles.actionCard, { flex: 0, marginBottom: 16 }]}
-        onPress={() => router.push('/draw')}
-        activeOpacity={0.8}
-      >
-        <View style={[styles.actionIconBox, { backgroundColor: 'rgba(242, 167, 198, 0.15)' }]}>
+      <TouchableOpacity style={styles.drawBanner} onPress={() => router.push('/draw')} activeOpacity={0.8}>
+        <View style={styles.drawIconBox}>
           <Ionicons name="brush-outline" size={24} color={COLORS.primaryRose} />
         </View>
-        <Text style={styles.actionTitle}>Dessin à deux</Text>
-        <Text style={styles.actionBadge}>En direct</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.actionTitle}>Dessin à deux</Text>
+          <Text style={styles.actionBadge}>Dessinez ensemble en direct</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={COLORS.textMuted} />
       </TouchableOpacity>
 
       {/* Prochain Rendez-vous */}
@@ -1893,6 +1892,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     marginBottom: 16,
+  },
+  drawBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceBorder,
+  },
+  drawIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(242, 167, 198, 0.15)',
   },
   actionCard: {
     flex: 1,
